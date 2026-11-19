@@ -108,7 +108,19 @@ aceptada como el mismo patrón de ciclo de ACL que IAM ↔ Store.
 - Mora acumulada: forzando 1034 días de atraso, la mora da 116.58 por cuota.
 - Build: `./mvnw clean verify` pasa con 82 tests y Flyway aplica `V1..V4`.
 
+## Tests propios
+- `PaymentCommandServiceImplTest` — Mockito puro del servicio US-05/US-10. Cubre las 5 ramas
+  de fallo (installment missing, cross-sale, perfil equivocado, ya pagado, venta inexistente),
+  la ruta feliz `PAID_ON_TIME`, el caso con cuotas pendientes (no notifica a Credit), el flip
+  a `PAID_LATE` y el rollback cuando el `save` revienta (mock estático de
+  `TransactionAspectSupport`).
+- `PaymentsControllerTest`, `InstallmentsControllerTest`, `AccountStatementsControllerTest` —
+  `@WebMvcTest` por cada controller con `@MockitoBean(name = "creditAuthorization")` para que
+  el SpEL `@creditAuthorization.*` resuelva la bean, y `.with(csrf())` en los POST porque el
+  filter chain por defecto del slice trae CSRF activo. Cubren happy path, 422 business-rule
+  via `GlobalExceptionHandler`, 400 por body inválido, 401 anónimo y 403 sin acceso.
+
 ## Pendiente de este BC
 Ver `pendientes.md` para el detalle completo (account statements no probados end-to-end,
 fórmula de "purchases" aproximada, Credit no escucha sus propios eventos, scheduler no probado
-con cron real, sin tests propios, V1-V4 sin probar contra PostgreSQL real).
+con cron real, V1-V4 sin probar contra PostgreSQL real).
