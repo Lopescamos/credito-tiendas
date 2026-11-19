@@ -80,6 +80,13 @@ descendente (más reciente primero).
   estáticos `actionFromCommand`, `entityFromCommand`, `entityIdFromCommand`: fijan la tabla de
   verbos a prefijos y la extracción del `entityId` por reflexión. Así una renombrada o un verbo
   nuevo falla aquí en vez de registrar silenciosamente un action equivocado.
-
-Un `@WebMvcTest` del controller o un `@DataJpaTest` del adapter quedan como deuda — mismo
-estado que Billing. Ver `pendientes.md`.
+- `OperationLogRepositoryImplTest` — `@DataJpaTest` + `@Import(JpaAuditingConfiguration.class)`
+  contra H2 con Flyway (necesita `@AutoConfigureTestDatabase(replace = NONE)` para no
+  reemplazar el datasource y perder las migraciones). Cubre la `Specification` dinámica para
+  cada combinación de filtros (`userId`, `action`, `entity` case-insensitive, rango de fechas
+  inclusivo, filtro en blanco), el orden `occurredAt DESC` y que el `save` popula
+  `createdAt`/`updatedAt` vía auditing.
+- `OperationLogsControllerTest` — `@WebMvcTest` con un `@TestConfiguration` que activa
+  `@EnableMethodSecurity`. Verifica el mapeo de los query params al `GetOperationLogsQuery`,
+  la salida JSON, y la restricción de rol: `SYSTEM_ADMIN` → 200, `STORE_ADMIN` → 403,
+  anónimo → 401.
