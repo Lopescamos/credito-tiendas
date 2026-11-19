@@ -2,19 +2,12 @@
 
 ## Pendientes activos
 
-- **Audit sin tests de integración/API.** Solo tiene tests unitarios puros del aspect y del
-  aggregate (`OperationAuditAspectClassifyTest`, `OperationLogTest`). Falta `@DataJpaTest` del
-  adapter con la `Specification` dinámica, y `@WebMvcTest` del controller con los filtros y la
-  restricción a `SYSTEM_ADMIN`. Mismo estado que Billing.
 - **Redis sin proveedor elegido.** El código ya está listo (ver "Redis" en
   `docs/estado-store.md`): `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` con default `localhost` en
   todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Falta elegir
   un proveedor (Render Key Value, Upstash, etc.) y setear las variables en Render antes del
   primer deploy — hasta entonces no hay caché real en prod, solo en local si se corre Redis en
   Docker.
-- **Billing sin tests propios.** Los cálculos los hace la lógica financiera ya probada en
-  Credit; para `PaymentCommandServiceImpl` convendría un `@DataJpaTest` o `@SpringBootTest`
-  cuando toque. Tampoco hay `@WebMvcTest` de sus controllers.
 - **Account statements sin probar end-to-end.** No se disparó el scheduler desde curl (no hay
   endpoint para forzarlo). Al correr automático en el `cutoffDay` genera lo esperado; para
   pruebas ayudaría un endpoint admin que lance los jobs manualmente (útil también para la
@@ -112,6 +105,19 @@ Ninguna por ahora.
   a `develop` y pusheada.** Las seis ramas (más `develop`) están al día en GitHub.
 - **`feature/audit` commiteada (5 commits agrupados por capa), mergeada (`--no-ff`) a
   `develop` y pusheada.** Cierra los 5 BCs del enunciado (US-16).
+- **Tests de integración y API de Audit y Billing.** 6 clases nuevas, 37 tests en verde
+  (suite total: 126/126). Audit tiene ahora `OperationLogRepositoryImplTest` (`@DataJpaTest` +
+  `@Import(JpaAuditingConfiguration.class)` contra H2 con Flyway, cubre la `Specification`
+  dinámica con cada combinación de filtros y el orden DESC) y `OperationLogsControllerTest`
+  (`@WebMvcTest` con mapeo de filtros al query, `SYSTEM_ADMIN` → 200, `STORE_ADMIN` → 403,
+  anónimo → 401). Billing tiene `PaymentCommandServiceImplTest` (Mockito del servicio US-05/
+  US-10: 5 ramas de fallo + ruta feliz `PAID_ON_TIME` + `PAID_LATE` + rollback) y
+  `@WebMvcTest` para los 3 controllers (`PaymentsControllerTest`, `InstallmentsControllerTest`,
+  `AccountStatementsControllerTest`). Detalles finos de Spring Boot 4.x que hubo que descubrir:
+  los test slices se movieron a `org.springframework.boot.{data.jpa,jdbc,webmvc}.test.autoconfigure`,
+  `@MockitoBean(name = "creditAuthorization")` es obligatorio para que el SpEL
+  `@creditAuthorization.canAccessProfile(..)` resuelva la bean, y los POST requieren
+  `.with(csrf())` porque el filter chain por defecto del slice trae CSRF activo.
 
 ## Siguiente
 
