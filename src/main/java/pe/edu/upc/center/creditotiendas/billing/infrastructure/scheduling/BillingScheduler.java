@@ -3,14 +3,9 @@ package pe.edu.upc.center.creditotiendas.billing.infrastructure.scheduling;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import pe.edu.upc.center.creditotiendas.billing.application.commandservices.AccountStatementCommandService;
-import pe.edu.upc.center.creditotiendas.billing.application.commandservices.InstallmentCommandService;
-import pe.edu.upc.center.creditotiendas.billing.application.internal.outboundservices.acl.ExternalCreditService;
-import pe.edu.upc.center.creditotiendas.billing.domain.model.commands.GenerateAccountStatementCommand;
-import pe.edu.upc.center.creditotiendas.billing.domain.model.commands.MarkOverdueInstallmentsCommand;
+import pe.edu.upc.center.creditotiendas.billing.application.commandservices.BillingJobsCommandService;
 
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneId;
 
 /**
@@ -22,8 +17,9 @@ import java.time.ZoneId;
  *       statement for the current period (US-06). Already-generated statements are skipped.</li>
  * </ul>
  *
- * <p>Both run at 00:05 Lima time, after midnight, so a payment registered on the due date never ends up as
- * overdue by mistake.</p>
+ * <p>Both run at 00:05/00:10 Lima time, after midnight, so a payment registered on the due date never ends up
+ * as overdue by mistake. The jobs themselves live in {@link BillingJobsCommandService} so the admin endpoints
+ * in {@code AdminBillingJobsController} can trigger them manually (tests, demo) with the same logic.</p>
  */
 @Slf4j
 @Component
@@ -31,39 +27,19 @@ public class BillingScheduler {
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("America/Lima");
 
-    private final InstallmentCommandService installmentCommandService;
-    private final AccountStatementCommandService accountStatementCommandService;
-    private final ExternalCreditService externalCreditService;
+    private final BillingJobsCommandService billingJobsCommandService;
 
-    public BillingScheduler(InstallmentCommandService installmentCommandService,
-                            AccountStatementCommandService accountStatementCommandService,
-                            ExternalCreditService externalCreditService) {
-        this.installmentCommandService = installmentCommandService;
-        this.accountStatementCommandService = accountStatementCommandService;
-        this.externalCreditService = externalCreditService;
+    public BillingScheduler(BillingJobsCommandService billingJobsCommandService) {
+        this.billingJobsCommandService = billingJobsCommandService;
     }
 
     @Scheduled(cron = "0 5 0 * * *", zone = "America/Lima")
     public void sweepOverdueInstallments() {
-        var today = LocalDate.now(BUSINESS_ZONE);
-        try {
-            installmentCommandService.handle(new MarkOverdueInstallmentsCommand(today));
-        } catch (Exception e) {
-            log.error("Overdue sweep failed for {}", today, e);
-        }
+        billingJobsCommandService.runOverdueSweep(LocalDate.now(BUSINESS_ZONE));
     }
 
     @Scheduled(cron = "0 10 0 * * *", zone = "America/Lima")
     public void generateDueStatements() {
-        var today = LocalDate.now(BUSINESS_ZONE);
-        var cutoffDay = today.getDayOfMonth();
-        var period = YearMonth.from(today);
-        for (var profileId : externalCreditService.fetchActiveProfileIdsByCutoffDay(cutoffDay)) {
-            try {
-                accountStatementCommandService.handle(new GenerateAccountStatementCommand(profileId, period));
-            } catch (Exception e) {
-                log.error("Account statement failed for profile {} period {}", profileId, period, e);
-            }
-        }
+        billingJobsCommandService.runAccountStatementGeneration(LocalDate.now(BUSINESS_ZONE));
     }
 }
