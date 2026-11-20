@@ -48,6 +48,10 @@ fórmula financiera.
     (`cutoffDay`) es hoy, si no existe ya uno para ese periodo.
   - Ambos corren 5-10 minutos después de medianoche para que un pago registrado el mismo día de
     vencimiento nunca quede marcado como mora por error.
+  - La lógica de los dos jobs vive en `BillingJobsCommandService`
+    (`runOverdueSweep`/`runAccountStatementGeneration`); el scheduler solo le pasa `LocalDate.now()`.
+    Esto permite que `AdminBillingJobsController` dispare el mismo código manualmente (ver
+    "Endpoints").
 - **`ExternalCreditService`** — ACL hacia Credit Management: `fetchProfile`,
   `fetchActiveProfileIdsByCutoffDay`, `markCreditSaleAsOverdue/PaidOnTime/PaidLate`.
 
@@ -62,6 +66,8 @@ fórmula financiera.
 | `GET /api/v1/credit-profiles/{id}/payments` | dueño o Admin Tienda | histórico |
 | `GET /api/v1/credit-profiles/{id}/account-statements` | dueño o Admin Tienda | US-06 (lista) |
 | `GET /api/v1/account-statements/{id}` | autenticado | US-06 (detalle) |
+| `POST /api/v1/admin/billing/jobs/overdue-sweep?asOf=` | `SYSTEM_ADMIN` | disparo manual del barrido de vencidas (tests/demo) |
+| `POST /api/v1/admin/billing/jobs/account-statements?asOf=` | `SYSTEM_ADMIN` | disparo manual de la generación de estados de cuenta (tests/demo) |
 
 ## Decisiones
 
@@ -119,8 +125,12 @@ aceptada como el mismo patrón de ciclo de ACL que IAM ↔ Store.
   el SpEL `@creditAuthorization.*` resuelva la bean, y `.with(csrf())` en los POST porque el
   filter chain por defecto del slice trae CSRF activo. Cubren happy path, 422 business-rule
   via `GlobalExceptionHandler`, 400 por body inválido, 401 anónimo y 403 sin acceso.
+- `BillingJobsCommandServiceImplTest` — Mockito de los dos jobs: delegación y conteo correcto,
+  catch de excepciones en el sweep, y generado/skipped/failed en el batch de estados de cuenta.
+- `AdminBillingJobsControllerTest` — `@WebMvcTest` del endpoint admin: `SYSTEM_ADMIN` → 200,
+  `STORE_ADMIN` → 403, anónimo → 401.
 
 ## Pendiente de este BC
-Ver `pendientes.md` para el detalle completo (account statements no probados end-to-end,
-fórmula de "purchases" aproximada, Credit no escucha sus propios eventos, scheduler no probado
-con cron real, V1-V4 sin probar contra PostgreSQL real).
+Ver `pendientes.md` para el detalle completo (fórmula de "purchases" aproximada, Credit no
+escucha sus propios eventos, scheduler sin probar contra Postgres real con el cron real
+disparándose, V1-V5 sin probar contra PostgreSQL real).
