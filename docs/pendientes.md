@@ -1,5 +1,10 @@
 # Pendientes y decisiones abiertas
 
+**Regla de mantenimiento de esta documentación:** todo cambio de código en un BC actualiza, en
+el mismo set de commits, este archivo (`docs/pendientes.md`) **y** el `docs/estado-<bc>.md` de
+ese BC (piezas clave, tabla de endpoints, tests propios, sección "Pendiente de este BC") —
+nunca solo uno de los dos.
+
 ## Pendientes activos
 
 - **Redis sin proveedor elegido.** El código ya está listo (ver "Redis" en
