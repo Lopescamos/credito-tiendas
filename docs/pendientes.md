@@ -8,12 +8,9 @@
   un proveedor (Render Key Value, Upstash, etc.) y setear las variables en Render antes del
   primer deploy — hasta entonces no hay caché real en prod, solo en local si se corre Redis en
   Docker.
-- **Account statements sin probar end-to-end.** No se disparó el scheduler desde curl (no hay
-  endpoint para forzarlo). Al correr automático en el `cutoffDay` genera lo esperado; para
-  pruebas ayudaría un endpoint admin que lance los jobs manualmente (útil también para la
-  demo).
-- **Scheduler de Billing no probado end-to-end.** Los cron están configurados y la lógica
-  subyacente se probó con un `UPDATE` directo en la BD, no disparando el `@Scheduled` real.
+- **Scheduler de Billing: falta probar contra Postgres real con el cron real disparándose** (solo
+  se probó end-to-end vía los nuevos endpoints admin, no esperando a medianoche en prod). Ver
+  "Resueltas" → endpoint admin para disparar los jobs manualmente.
 - **Fórmula de "purchases del período" en `AccountStatement` es aproximada** (suma de capital
   de cuotas que vencen en el rango, no el monto real de las ventas registradas en el período).
   Si se quiere el monto real, hay que exponer eso en la fachada de Credit
@@ -118,6 +115,15 @@ Ninguna por ahora.
   `@MockitoBean(name = "creditAuthorization")` es obligatorio para que el SpEL
   `@creditAuthorization.canAccessProfile(..)` resuelva la bean, y los POST requieren
   `.with(csrf())` porque el filter chain por defecto del slice trae CSRF activo.
+- **Endpoint admin para disparar los jobs de Billing manualmente.** `BillingScheduler` ahora
+  delega en el nuevo `BillingJobsCommandService` (`runOverdueSweep`, `runAccountStatementGeneration`),
+  compartido con `AdminBillingJobsController` (`POST /api/v1/admin/billing/jobs/overdue-sweep` y
+  `/account-statements`, ambos con `asOf` opcional (default hoy) y `@PreAuthorize("hasRole('SYSTEM_ADMIN')")`).
+  Resuelve "Account statements sin probar end-to-end" y permite forzar el sweep y la generación de
+  estados de cuenta desde curl/demo sin esperar al cron ni tocar la BD a mano. Tests: Mockito de
+  `BillingJobsCommandServiceImplTest` (delegación, catch de excepciones, conteo de generado/
+  skipped/failed) y `@WebMvcTest` de `AdminBillingJobsControllerTest` (`SYSTEM_ADMIN` → 200,
+  `STORE_ADMIN` → 403, anónimo → 401). Rama `feature/billing-admin-jobs`.
 
 ## Siguiente
 
