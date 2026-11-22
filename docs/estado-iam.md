@@ -1,6 +1,6 @@
 # Estado — IAM
 
-Terminado. Commiteado en `feature/iam`, mergeado y publicado en `develop`. Sin tests propios.
+Terminado. Commiteado en `feature/iam`, mergeado y publicado en `develop`.
 
 ## Tablas
 `roles` (Rol), `users` (Usuario), `user_stores` (Usuario_Tienda). Clases en inglés; la naming
@@ -65,3 +65,15 @@ ver `docs/estado-credit.md`). Un `STORE_ADMIN` nunca puede crear otro `STORE_ADM
 A mano con curl (login, 401/403, 409, 422, desactivación inmediata, CORS); `contextLoads` en
 verde. Al vincular un usuario a una tienda, IAM valida vía `ExternalStoreService` (ACL de Store)
 que la tienda exista (404) y esté activa (422).
+
+## Tests propios
+Rama `feature/iam-store-tests`. `UserCommandServiceImplTest` (Mockito: sign-in con las 4 ramas
+—email inexistente, password incorrecto, usuario desactivado, happy path—, creación de usuario
+—rol no asignable, email duplicado, happy path—, cambio de estado —SYSTEM_ADMIN protegido— y el
+flujo completo de asignación/desasignación a tienda). `UserRepositoryImplTest` (`@DataJpaTest`
+contra H2 con Flyway: round-trip con tiendas asignadas, email case-insensitive, guardia de rol no
+sembrado); persiste `Store` reales vía `StoreRepositoryImpl` antes de asignarlas, porque
+`user_stores.store_id` ahora tiene FK real (V2) aunque no la declare JPA. `AuthenticationControllerTest`
+y `UsersControllerTest` (`@WebMvcTest`: los 4 códigos de `/sign-in`, la doble puerta de
+`POST /users` —`SYSTEM_ADMIN` cualquier rol, `STORE_ADMIN` solo `CLIENT`— y el guard de
+`PATCH /{id}/status`).

@@ -36,8 +36,6 @@ nunca solo uno de los dos.
 - **Dependencia mutua IAM ↔ Store** vía ACL. IAM pregunta si la tienda está activa; Store
   pregunta si el usuario está vinculado. No hay ciclo de beans y la app arranca, pero hay que
   tenerlo presente.
-- **Tests de IAM y de Store Management** no se escribieron (decisión del usuario). Credit sí
-  tiene tests de su lógica financiera, pero no de integración ni de API.
 - **`@DataJpaTest` necesita `@Import(JpaAuditingConfiguration.class)`.** `@EnableJpaAuditing`
   vive en `shared/infrastructure/persistence/jpa/configuration/JpaAuditingConfiguration`, no en
   `Main` (en `Main` rompe los `@WebMvcTest`). Los test slices no escanean `@Configuration`, así
@@ -129,10 +127,17 @@ Ninguna por ahora.
   `BillingJobsCommandServiceImplTest` (delegación, catch de excepciones, conteo de generado/
   skipped/failed) y `@WebMvcTest` de `AdminBillingJobsControllerTest` (`SYSTEM_ADMIN` → 200,
   `STORE_ADMIN` → 403, anónimo → 401). Rama `feature/billing-admin-jobs`.
+- **Tests de IAM y de Store Management.** 10 clases nuevas (68 tests) en la rama
+  `feature/iam-store-tests`: ver "Tests propios" en `docs/estado-iam.md` y
+  `docs/estado-store.md` para el detalle por capa. De paso se encontró y corrigió un bug real
+  en los propios tests: `ProductRepositoryImplTest` y `UserRepositoryImplTest` insertaban filas
+  con un `store_id` literal (10L/20L) sin persistir nunca esa `Store`, y la FK real de la
+  migración V2 (`FK_PRODUCTS_STORE`, `FK_USER_STORES_STORE`) los rechazaba — se corrigió
+  persistiendo una `Store` real primero y usando su id generado.
 
 ## Siguiente
 
 Los 5 bounded contexts del enunciado están construidos. Mejoras y cierre:
-- Deuda de tests pendiente (ver pendientes activos arriba).
+- Falta commitear y mergear `feature/iam-store-tests` a `develop` (y pushear).
 - Elegir proveedor Redis y setear `REDIS_HOST` en Render antes del primer deploy a prod.
 - Probar `V1-V5` contra PostgreSQL real.
