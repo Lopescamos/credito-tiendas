@@ -1,7 +1,6 @@
 # Estado — Store Management
 
-Terminado. Commiteado en `feature/store-management`, mergeado y publicado en `develop`. Sin
-tests propios.
+Terminado. Commiteado en `feature/store-management`, mergeado y publicado en `develop`.
 
 ## Tablas (V2)
 `stores` (Tienda), `currencies` (Moneda), `measurement_units` (Unidad_Medida), `products`
@@ -93,3 +92,15 @@ faltantes.
 ## Verificación
 A mano con curl (RUC duplicado/inválido, tienda inexistente/desactivada al vincular, 403 entre
 tiendas, catálogo de cliente solo activos, imagen 400/413); `contextLoads` en verde con V1 + V2.
+
+## Tests propios
+Rama `feature/iam-store-tests`. `StoreCommandServiceImplTest` y `ProductCommandServiceImplTest`
+(Mockito: RUC duplicado, happy path, tienda inexistente/desactivada, unidad de medida inexistente,
+fallo de Cloudinary, y la invalidación de `active-products-by-store` en cada ruta mutante).
+`StoreRepositoryImplTest` y `ProductRepositoryImplTest` (`@DataJpaTest` contra H2 con Flyway:
+unicidad de RUC, round-trip de `active`, las dos queries por tienda ordenadas por nombre y el
+aislamiento entre tiendas); `ProductRepositoryImplTest` persiste `Store` reales con
+`StoreRepositoryImpl` antes de crear productos, porque `products.store_id` tiene FK real (V2).
+`StoresControllerTest` y `StoreProductsControllerTest` (`@WebMvcTest`: el guard `SYSTEM_ADMIN` de
+`/stores`, los tres gates de `storeAuthorization` —`canManageStore`, `canViewCatalog`— y la
+diferencia de respuesta STORE_ADMIN (todo) vs. CLIENT (solo activos) en el catálogo).
