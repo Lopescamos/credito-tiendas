@@ -67,10 +67,13 @@ Credit ↔ Billing — ver `docs/estado-credit.md`.
 - Dependencias nuevas: `spring-boot-starter-data-redis` + `spring-boot-starter-cache` (Spring
   Boot 4 las modularizó por separado; `RedisCacheManagerBuilderCustomizer` vive en
   `org.springframework.boot.cache.autoconfigure`, no en el paquete de `data-redis`).
-- Variables de entorno: `REDIS_HOST` (default `localhost` en todos los perfiles — sin proveedor
-  elegido todavía, ver `docs/pendientes.md`), `REDIS_PORT` (default `6379`), `REDIS_PASSWORD`
-  (default vacío). En el perfil `test`, `spring.cache.type=none` — los tests nunca dependen de
-  un Redis real.
+- Variables de entorno: `REDIS_HOST` (default `localhost`), `REDIS_PORT` (default `6379`),
+  `REDIS_PASSWORD` (default vacío), `REDIS_SSL_ENABLED` (default `false`). En local, el
+  `docker-compose.yml` levanta un contenedor `redis` sin TLS (`REDIS_SSL_ENABLED=false`). En
+  producción, proveedor elegido: **Upstash** (exige TLS) — hay que setear `REDIS_HOST`,
+  `REDIS_PORT`, `REDIS_PASSWORD` y `REDIS_SSL_ENABLED=true` en Render con los datos de Upstash
+  (ver `docs/pendientes.md`). En el perfil `test`, `spring.cache.type=none` — los tests nunca
+  dependen de un Redis real.
 
 ## Cloudinary
 - El puerto `FileStorageService` (+ `FileStorageException`) está en

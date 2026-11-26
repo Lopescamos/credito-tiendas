@@ -7,12 +7,13 @@ nunca solo uno de los dos.
 
 ## Pendientes activos
 
-- **Redis sin proveedor elegido.** El código ya está listo (ver "Redis" en
-  `docs/estado-store.md`): `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD` con default `localhost` en
-  todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Falta elegir
-  un proveedor (Render Key Value, Upstash, etc.) y setear las variables en Render antes del
-  primer deploy — hasta entonces no hay caché real en prod, solo en local si se corre Redis en
-  Docker.
+- **Proveedor Redis elegido: Upstash.** Ver "Redis" en `docs/estado-store.md`:
+  `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`/`REDIS_SSL_ENABLED` con default `localhost`/`false`
+  en todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Falta
+  crear la base en el dashboard de Upstash y setear esas cuatro variables en Render
+  (`REDIS_SSL_ENABLED=true`, Upstash exige TLS) antes del primer deploy — hasta entonces no hay
+  caché real en prod. En local ya no depende de instalar Redis a mano: `docker-compose.yml`
+  levanta Postgres + Redis + la app contenedorizada (`docker compose up --build`) sin TLS.
 - **Scheduler de Billing: falta probar contra Postgres real con el cron real disparándose** (solo
   se probó end-to-end vía los nuevos endpoints admin, no esperando a medianoche en prod). Ver
   "Resueltas" → endpoint admin para disparar los jobs manualmente.
@@ -27,9 +28,6 @@ nunca solo uno de los dos.
 - **Subida real a Cloudinary sin probar con imagen válida.** Solo se verificó que Cloudinary
   rechaza un archivo falso (`Invalid image file`). No se subió una imagen real para no publicar
   archivos en la cuenta sin permiso.
-- **Migraciones V1–V5 no probadas contra PostgreSQL real.** Solo se validaron en H2 (no hay
-  Postgres local y el daemon de Docker estaba apagado). Probar antes del primer deploy: levantar
-  Postgres en Docker o apuntar a Supabase con perfil `prod`.
 - **Reglas opcionales no aplicadas** (no las pide el enunciado):
   - dígito verificador del RUC (SUNAT);
   - precio crédito ≥ precio contado.
@@ -49,6 +47,19 @@ nunca solo uno de los dos.
     arranca), `ADMIN_EMAIL` y `ADMIN_PASSWORD`.
 - **Sin límite de intentos en `/sign-in`** (fuerza bruta). No lo pide el enunciado; mejora
   opcional.
+- **Deploy a prod sin hacer todavía.** El `Dockerfile` multi-stage
+  (`eclipse-temurin:21-jdk-alpine` → `-jre-alpine`), el `docker-compose.yml` para levantar el
+  stack completo en local (Postgres + Redis + la app) y el workflow de GitHub Actions
+  (`.github/workflows/ci-cd.yml`: build → test (`./mvnw verify`) → deploy a Render vía Deploy
+  Hook en push a `master`) ya existen en el repo. Falta, en orden: (1) proyecto Supabase creado
+  y probado con las migraciones V1–V5 reales (ver punto de Postgres arriba); (2) base Upstash
+  creada (ver punto de Redis arriba); (3) frontend desplegado en Vercel para tener la URL de
+  `CORS_ALLOWED_ORIGINS`; (4) Web Service creado en Render con todas las env vars
+  (`DATABASE_URL/USER/PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `CLOUDINARY_URL`,
+  `REDIS_HOST/PORT/PASSWORD`, `REDIS_SSL_ENABLED=true`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) y su
+  Deploy Hook copiado; (5) esa Deploy Hook URL agregada como secret en GitHub
+  (`RENDER_DEPLOY_HOOK`) para que el workflow (punto anterior) pueda dispararla. Son todas
+  cuentas/paneles externos — no se puede hacer desde el repo.
 
 ## Decisiones abiertas
 
@@ -56,6 +67,11 @@ Ninguna por ahora.
 
 ## Resueltas
 
+- **Migraciones V1–V5 probadas contra PostgreSQL real.** Vía `docker compose up --build`
+  (`docker-compose.yml`): Flyway aplicó las 5 migraciones contra el contenedor `postgres:16-alpine`
+  sin errores, Hibernate validó el esquema (`ddl-auto=validate`) y la app arrancó con
+  `/actuator/health` → `UP`. También confirmó que el contenedor `redis` responde (`PONG`) y que
+  la app no tira errores de conexión contra él.
 - Idioma: clases en inglés, tablas generadas por la naming strategy.
 - Esquema en prod: Flyway (ver `docs/estado-credit.md` → Flyway, y las migraciones V1-V5).
 - Seguridad configurada en IAM (ya no aparece la contraseña autogenerada de Spring).
@@ -137,7 +153,8 @@ Ninguna por ahora.
 
 ## Siguiente
 
-Los 5 bounded contexts del enunciado están construidos. Mejoras y cierre:
-- Falta commitear y mergear `feature/iam-store-tests` a `develop` (y pushear).
-- Elegir proveedor Redis y setear `REDIS_HOST` en Render antes del primer deploy a prod.
-- Probar `V1-V5` contra PostgreSQL real.
+Los 5 bounded contexts del enunciado están construidos, y la infraestructura de deploy
+(`Dockerfile`, `docker-compose.yml`, CI) también. Falta solo lo externo (ver "Deploy a prod
+sin hacer todavía" arriba): crear el proyecto Supabase, crear la base en Upstash, desplegar el
+frontend en Vercel, crear el Web Service en Render con las env vars, y agregar el Deploy Hook
+como secret en GitHub.
