@@ -9,11 +9,11 @@ nunca solo uno de los dos.
 
 - **Proveedor Redis elegido: Upstash.** Ver "Redis" en `docs/estado-store.md`:
   `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`/`REDIS_SSL_ENABLED` con default `localhost`/`false`
-  en todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Falta
-  crear la base en el dashboard de Upstash y setear esas cuatro variables en Render
-  (`REDIS_SSL_ENABLED=true`, Upstash exige TLS) antes del primer deploy — hasta entonces no hay
-  caché real en prod. En local ya no depende de instalar Redis a mano: `docker-compose.yml`
-  levanta Postgres + Redis + la app contenedorizada (`docker compose up --build`) sin TLS.
+  en todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Base de
+  Upstash ya creada; las cuatro variables en Render (`REDIS_SSL_ENABLED=true`, Upstash exige
+  TLS) las carga el equipo directamente en el dashboard de Render, no desde el repo. En local
+  ya no depende de instalar Redis a mano: `docker-compose.yml` levanta Postgres + Redis + la app
+  contenedorizada (`docker compose up --build`) sin TLS.
 - **Scheduler de Billing: falta probar contra Postgres real con el cron real disparándose** (solo
   se probó end-to-end vía los nuevos endpoints admin, no esperando a medianoche en prod). Ver
   "Resueltas" → endpoint admin para disparar los jobs manualmente.
@@ -47,19 +47,17 @@ nunca solo uno de los dos.
     arranca), `ADMIN_EMAIL` y `ADMIN_PASSWORD`.
 - **Sin límite de intentos en `/sign-in`** (fuerza bruta). No lo pide el enunciado; mejora
   opcional.
-- **Deploy a prod sin hacer todavía.** El `Dockerfile` multi-stage
+- **Deploy a prod: solo quedan pasos externos, ya en curso.** El `Dockerfile` multi-stage
   (`eclipse-temurin:21-jdk-alpine` → `-jre-alpine`), el `docker-compose.yml` para levantar el
   stack completo en local (Postgres + Redis + la app) y el workflow de GitHub Actions
   (`.github/workflows/ci-cd.yml`: build → test (`./mvnw verify`) → deploy a Render vía Deploy
-  Hook en push a `master`) ya existen en el repo. Falta, en orden: (1) proyecto Supabase creado
-  y probado con las migraciones V1–V5 reales (ver punto de Postgres arriba); (2) base Upstash
-  creada (ver punto de Redis arriba); (3) frontend desplegado en Vercel para tener la URL de
-  `CORS_ALLOWED_ORIGINS`; (4) Web Service creado en Render con todas las env vars
-  (`DATABASE_URL/USER/PASSWORD`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`, `CLOUDINARY_URL`,
-  `REDIS_HOST/PORT/PASSWORD`, `REDIS_SSL_ENABLED=true`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`) y su
-  Deploy Hook copiado; (5) esa Deploy Hook URL agregada como secret en GitHub
-  (`RENDER_DEPLOY_HOOK`) para que el workflow (punto anterior) pueda dispararla. Son todas
-  cuentas/paneles externos — no se puede hacer desde el repo.
+  Hook en push a `master`) ya existen en el repo. Proyecto Supabase y base Upstash ya creados.
+  Falta, fuera del repo y a cargo del equipo directamente en los dashboards: (1) Web Service en
+  Render con todas las env vars (`DATABASE_URL/USER/PASSWORD`, `JWT_SECRET`,
+  `CORS_ALLOWED_ORIGINS`, `CLOUDINARY_URL`, `REDIS_HOST/PORT/PASSWORD`,
+  `REDIS_SSL_ENABLED=true`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`); (2) su Deploy Hook agregado como
+  secret `RENDER_DEPLOY_HOOK` en GitHub para que el workflow pueda dispararlo. Nada de esto
+  requiere cambios de código.
 
 ## Decisiones abiertas
 
@@ -154,7 +152,6 @@ Ninguna por ahora.
 ## Siguiente
 
 Los 5 bounded contexts del enunciado están construidos, y la infraestructura de deploy
-(`Dockerfile`, `docker-compose.yml`, CI) también. Falta solo lo externo (ver "Deploy a prod
-sin hacer todavía" arriba): crear el proyecto Supabase, crear la base en Upstash, desplegar el
-frontend en Vercel, crear el Web Service en Render con las env vars, y agregar el Deploy Hook
-como secret en GitHub.
+(`Dockerfile`, `docker-compose.yml`, CI) también. Supabase y Upstash ya están creados. Falta
+solo lo externo a cargo del equipo (ver "Deploy a prod" arriba): crear el Web Service en Render
+con las env vars y agregar el Deploy Hook como secret en GitHub.
