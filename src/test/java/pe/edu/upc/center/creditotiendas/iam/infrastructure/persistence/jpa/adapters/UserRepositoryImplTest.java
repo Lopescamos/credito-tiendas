@@ -7,6 +7,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.aggregates.Role;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.aggregates.User;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.valueobjects.EmailAddress;
@@ -27,6 +28,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @DataJpaTest
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+// Base H2 propia (en vez de la compartida "creditotiendas_test" de application-test.properties):
+// los tests @SpringBootTest siembran datos reales (roles, admin inicial) en esa base compartida
+// sin hacer rollback, y contaminaban a existsByRoleIsTrueOnlyForSeededRoles.
+@TestPropertySource(properties = "spring.datasource.url=jdbc:h2:mem:user-repository-test")
 @Import({UserRepositoryImpl.class, RoleRepositoryImpl.class, StoreRepositoryImpl.class, JpaAuditingConfiguration.class})
 class UserRepositoryImplTest {
 
@@ -36,9 +41,11 @@ class UserRepositoryImplTest {
 
     @BeforeEach
     void seedRoles() {
-        roleRepository.save(new Role(Roles.SYSTEM_ADMIN));
-        roleRepository.save(new Role(Roles.STORE_ADMIN));
-        roleRepository.save(new Role(Roles.CLIENT));
+        for (var role : Roles.values()) {
+            if (!roleRepository.existsByName(role)) {
+                roleRepository.save(new Role(role));
+            }
+        }
     }
 
     @Test
