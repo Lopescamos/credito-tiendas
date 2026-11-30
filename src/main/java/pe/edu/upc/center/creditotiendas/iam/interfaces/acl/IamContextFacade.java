@@ -24,4 +24,14 @@ public interface IamContextFacade {
      * linked to the store.
      */
     boolean isUserAssignedToStore(Long userId, Long storeId);
+
+    /**
+     * @return "{firstName} {lastName}" of the user, or an empty string if the user does not exist
+     */
+    String fetchUserFullNameById(Long userId);
+
+    /**
+     * @return the user's email, or an empty string if the user does not exist
+     */
+    String fetchUserEmailById(Long userId);
 }

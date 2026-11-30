@@ -41,4 +41,18 @@ public class IamContextFacadeImpl implements IamContextFacade {
                 .map(user -> user.isActive() && user.isAssignedToStore(storeId))
                 .orElse(false);
     }
+
+    @Override
+    public String fetchUserFullNameById(Long userId) {
+        return userQueryService.handle(new GetUserByIdQuery(userId))
+                .map(user -> "%s %s".formatted(user.getFirstName(), user.getLastName()).trim())
+                .orElse("");
+    }
+
+    @Override
+    public String fetchUserEmailById(Long userId) {
+        return userQueryService.handle(new GetUserByIdQuery(userId))
+                .map(user -> user.getEmail().value())
+                .orElse("");
+    }
 }

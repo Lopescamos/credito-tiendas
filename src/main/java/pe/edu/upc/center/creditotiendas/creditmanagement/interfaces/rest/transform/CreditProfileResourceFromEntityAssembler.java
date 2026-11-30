@@ -6,12 +6,15 @@ import pe.edu.upc.center.creditotiendas.creditmanagement.interfaces.rest.resourc
 import java.math.BigDecimal;
 
 public class CreditProfileResourceFromEntityAssembler {
-    public static CreditProfileResource toResourceFromEntity(CreditProfile profile, BigDecimal availableCredit) {
+    public static CreditProfileResource toResourceFromEntity(
+            CreditProfile profile, BigDecimal availableCredit, String clientFullName, String clientEmail) {
         var rate = profile.getInterestRate();
         var lateRate = profile.getLateInterestRate();
         return new CreditProfileResource(
                 profile.getId(),
                 profile.getUserId(),
+                clientFullName,
+                clientEmail,
                 profile.getStoreId(),
                 rate.percentage(),
                 rate.type().name(),
