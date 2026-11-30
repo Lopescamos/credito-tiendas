@@ -9,6 +9,8 @@ import java.math.BigDecimal;
 public record CreditProfileResource(
         Long id,
         Long userId,
+        String clientFullName,
+        String clientEmail,
         Long storeId,
         BigDecimal interestRate,
         String rateType,

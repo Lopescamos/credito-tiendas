@@ -7,6 +7,10 @@ nunca solo uno de los dos.
 
 ## Pendientes activos
 
+- **Credenciales de demo fijas en código** (`DemoDataApplicationReadyEventHandler`):
+  `admin.demo@creditotiendas.pe` / `cliente.demo@creditotiendas.pe`, contraseña `Demo1234`. Es
+  intencional (datos de prueba, no secretos reales) pero si se quiere evitar hardcodear incluso
+  eso, habría que moverlas a variables de entorno igual que `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
 - **Proveedor Redis elegido: Upstash.** Ver "Redis" en `docs/estado-store.md`:
   `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`/`REDIS_SSL_ENABLED` con default `localhost`/`false`
   en todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Base de
@@ -65,6 +69,14 @@ Ninguna por ahora.
 
 ## Resueltas
 
+- **Seed de datos de demo en Docker local.** `DemoDataApplicationReadyEventHandler`
+  (`shared/application/internal/eventhandlers`), activado solo con `DEMO_SEED_ENABLED=true` en
+  `docker-compose.yml` (nunca en Render). En cada arranque borra todos los datos de negocio
+  salvo el admin del sistema y siembra una tienda demo + su admin + un cliente con perfil de
+  crédito activo + 2 productos. Ver tabla de credenciales en `docs/estado-store.md`.
+- **Perfil de crédito del cliente ahora incluye su nombre y email.** `CreditProfileResource`
+  agrega `clientFullName`/`clientEmail`, resueltos vía el ACL hacia IAM
+  (`ExternalIamService.fetchUserFullNameById`/`fetchUserEmailById`). Ver `docs/estado-credit.md`.
 - **Migraciones V1–V5 probadas contra PostgreSQL real.** Vía `docker compose up --build`
   (`docker-compose.yml`): Flyway aplicó las 5 migraciones contra el contenedor `postgres:16-alpine`
   sin errores, Hibernate validó el esquema (`ddl-auto=validate`) y la app arrancó con

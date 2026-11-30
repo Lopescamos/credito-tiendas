@@ -33,4 +33,12 @@ public class ExternalIamService {
     public boolean isUserAssignedToStore(Long userId, Long storeId) {
         return iamContextFacade.isUserAssignedToStore(userId, storeId);
     }
+
+    public String fetchUserFullNameById(Long userId) {
+        return iamContextFacade.fetchUserFullNameById(userId);
+    }
+
+    public String fetchUserEmailById(Long userId) {
+        return iamContextFacade.fetchUserEmailById(userId);
+    }
 }
