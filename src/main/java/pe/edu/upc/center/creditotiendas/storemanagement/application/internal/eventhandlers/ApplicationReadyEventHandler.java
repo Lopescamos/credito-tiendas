@@ -2,6 +2,7 @@ package pe.edu.upc.center.creditotiendas.storemanagement.application.internal.ev
 
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 import pe.edu.upc.center.creditotiendas.storemanagement.application.commandservices.CurrencyCommandService;
 import pe.edu.upc.center.creditotiendas.storemanagement.application.commandservices.MeasurementUnitCommandService;
@@ -12,6 +13,7 @@ import pe.edu.upc.center.creditotiendas.storemanagement.domain.model.commands.Se
  * Seeds the Store Management catalogs (currencies and measurement units) at startup.
  */
 @Service("storeManagementApplicationReadyEventHandler")
+@Order(2)
 public class ApplicationReadyEventHandler {
 
     private final CurrencyCommandService currencyCommandService;

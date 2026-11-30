@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.RoleCommandService;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.UserCommandService;
@@ -21,6 +22,7 @@ import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.SeedSystemAdmi
  */
 @Slf4j
 @Service("iamApplicationReadyEventHandler")
+@Order(1)
 public class ApplicationReadyEventHandler {
 
     private final RoleCommandService roleCommandService;
