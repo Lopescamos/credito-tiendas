@@ -88,6 +88,21 @@ Credit ↔ Billing — ver `docs/estado-credit.md`.
 `storeManagementApplicationReadyEventHandler`: PEN/USD y 10 unidades; inserta solo los
 faltantes.
 
+### Datos de demo en Docker local
+`DemoDataApplicationReadyEventHandler` (`shared/application/internal/eventhandlers`), activo
+solo con `DEMO_SEED_ENABLED=true` (puesto en `docker-compose.yml`, nunca en Render). En cada
+arranque borra todos los datos de negocio existentes —stores, products, users salvo el system
+admin, credit profiles, sales, billing, audit— y siembra:
+
+| Rol          | Email                            | Password   |
+|--------------|-----------------------------------|------------|
+| STORE_ADMIN  | `admin.demo@creditotiendas.pe`    | `Demo1234` |
+| CLIENT       | `cliente.demo@creditotiendas.pe`  | `Demo1234` |
+
+más la tienda "Bodega Demo" (RUC `20999999999`), un perfil de crédito activo del cliente en esa
+tienda y 2 productos. Corre después de los seeders de roles/monedas (`@Order(1)`, `@Order(2)`,
+`@Order(3)`).
+
 ## ACL para otros BCs
 `StoreManagementContextFacade` → `existsStoreById`, `isStoreActive`, `existsCurrencyById`,
 `fetchAvailableProductCreditPrice` (esta última para Credit).

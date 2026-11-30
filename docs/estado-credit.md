@@ -86,6 +86,10 @@ estados localmente, así no hace falta consultar a Billing (evita el ciclo Credi
   `POST /api/v1/purchase-requests/{id}/approval|rejection` (US-12). Aprobar crea la venta y
   responde la solicitud en una sola transacción.
 
+`CreditProfileResource` incluye además `clientFullName`/`clientEmail` del dueño del perfil,
+resueltos vía ACL hacia IAM (`fetchUserFullNameById`/`fetchUserEmailById` en
+`ExternalIamService`), para que el frontend no tenga que pedirlos aparte.
+
 ## Aislamiento multi-tenant
 El bean `creditAuthorization` (`canManageStore`, `canManageProfile`, `ownsProfile`,
 `canAccessProfile/Sale/Request`) responde 403, nunca 404, ante recursos de otra tienda o de otro
