@@ -7,10 +7,16 @@ nunca solo uno de los dos.
 
 ## Pendientes activos
 
-- **Credenciales de demo fijas en código** (`DemoDataApplicationReadyEventHandler`):
-  `admin.demo@creditotiendas.pe` / `cliente.demo@creditotiendas.pe`, contraseña `Demo1234`. Es
-  intencional (datos de prueba, no secretos reales) pero si se quiere evitar hardcodear incluso
-  eso, habría que moverlas a variables de entorno igual que `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
+- **Credenciales de demo fijas en código** (`DemoDataApplicationReadyEventHandler`). Ampliado:
+  ahora siembra 10 tiendas, 4 store admins (con 2-3 tiendas cada uno) y 10 clientes (uno por
+  tienda, round-robin), todos con contraseña `Demo1234`. Los clientes quedan en estados de
+  crédito variados a propósito — sin actividad, uso bajo, uso medio en cuotas con una solicitud
+  pendiente, una solicitud aprobada + una rechazada, y una venta al límite de crédito (S/500) —
+  para poder ver cada pestaña del frontend (admin de sistema, admin de tienda y cliente) con
+  datos reales. El log de arranque imprime la tabla completa de logins. Sigue siendo
+  intencional tenerlas hardcodeadas (datos de prueba, no secretos reales) pero si se quiere
+  evitar hardcodear incluso eso, habría que moverlas a variables de entorno igual que
+  `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
 - **Proveedor Redis elegido: Upstash.** Ver "Redis" en `docs/estado-store.md`:
   `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`/`REDIS_SSL_ENABLED` con default `localhost`/`false`
   en todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Base de
