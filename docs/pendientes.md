@@ -141,6 +141,14 @@ Ninguna por ahora.
 
 ## Resueltas
 
+- **`GET /api/v1/account-statements/{id}` ya no acepta cualquier usuario autenticado.** Tenía
+  `@PreAuthorize("isAuthenticated()")` sin verificar dueño del perfil a nivel de autorización —
+  cualquier STORE_ADMIN o CLIENT podía leer el estado de cuenta de cualquier otro perfil
+  adivinando el id. Nuevo bean `BillingAuthorization` (`billing/infrastructure/security/`)
+  resuelve el `creditProfileId` del estado de cuenta y delega en
+  `CreditAuthorization.canAccessProfile`. Rama `fix/account-statement-authorization`, 203/203
+  tests en verde. Ver detalle en `docs/estado-billing.md`.
+
 - **Seed de datos de demo en Docker local.** `DemoDataApplicationReadyEventHandler`
   (`shared/application/internal/eventhandlers`), activado solo con `DEMO_SEED_ENABLED=true` en
   `docker-compose.yml` (nunca en Render). En cada arranque borra todos los datos de negocio

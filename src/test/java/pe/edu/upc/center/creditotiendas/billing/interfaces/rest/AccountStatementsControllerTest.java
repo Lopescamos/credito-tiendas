@@ -14,6 +14,7 @@ import pe.edu.upc.center.creditotiendas.billing.application.queryservices.Accoun
 import pe.edu.upc.center.creditotiendas.billing.domain.model.aggregates.AccountStatement;
 import pe.edu.upc.center.creditotiendas.billing.domain.model.queries.GetAccountStatementByIdQuery;
 import pe.edu.upc.center.creditotiendas.billing.domain.model.queries.GetAccountStatementsByCreditProfileIdQuery;
+import pe.edu.upc.center.creditotiendas.billing.infrastructure.security.BillingAuthorization;
 import pe.edu.upc.center.creditotiendas.creditmanagement.infrastructure.security.CreditAuthorization;
 
 import java.math.BigDecimal;
@@ -41,6 +42,7 @@ class AccountStatementsControllerTest {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private AccountStatementQueryService accountStatementQueryService;
     @MockitoBean(name = "creditAuthorization") private CreditAuthorization creditAuthorization;
+    @MockitoBean(name = "billingAuthorization") private BillingAuthorization billingAuthorization;
 
     @Test
     @WithMockUser(roles = "CLIENT")
@@ -67,6 +69,7 @@ class AccountStatementsControllerTest {
     @Test
     @WithMockUser(roles = "CLIENT")
     void returnsSingleStatement() throws Exception {
+        given(billingAuthorization.canAccessAccountStatement(any(), any())).willReturn(true);
         given(accountStatementQueryService.handle(any(GetAccountStatementByIdQuery.class)))
                 .willReturn(Optional.of(sampleStatement()));
 
@@ -77,7 +80,17 @@ class AccountStatementsControllerTest {
 
     @Test
     @WithMockUser(roles = "CLIENT")
-    void returns404WhenStatementMissing() throws Exception {
+    void rejectsAccessToSomeoneElsesStatement() throws Exception {
+        given(billingAuthorization.canAccessAccountStatement(any(), any())).willReturn(false);
+
+        mockMvc.perform(get("/api/v1/account-statements/55"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(roles = "CLIENT")
+    void returns404WhenStatementVanishesAfterAuthorization() throws Exception {
+        given(billingAuthorization.canAccessAccountStatement(any(), any())).willReturn(true);
         given(accountStatementQueryService.handle(any(GetAccountStatementByIdQuery.class)))
                 .willReturn(Optional.empty());
 

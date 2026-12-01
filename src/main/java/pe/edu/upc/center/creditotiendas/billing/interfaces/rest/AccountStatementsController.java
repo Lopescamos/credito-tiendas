@@ -40,16 +40,11 @@ public class AccountStatementsController {
     }
 
     @GetMapping("/account-statements/{accountStatementId}")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("@billingAuthorization.canAccessAccountStatement(authentication, #accountStatementId)")
     @Operation(summary = "Account statement with its details")
     public ResponseEntity<AccountStatementResource> getAccountStatementById(@PathVariable Long accountStatementId) {
         return accountStatementQueryService.handle(new GetAccountStatementByIdQuery(accountStatementId))
-                .map(statement -> {
-                    // Simple access check: delegate to the statement's profile authorization at the method level.
-                    // Not using @PreAuthorize on #accountStatementId because we'd need an extra lookup; the
-                    // business-id based URL plus the following filter is enough for scope.
-                    return AccountStatementResourceFromEntityAssembler.toResourceFromEntity(statement);
-                })
+                .map(AccountStatementResourceFromEntityAssembler::toResourceFromEntity)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
