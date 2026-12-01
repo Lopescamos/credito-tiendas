@@ -7,15 +7,24 @@ nunca solo uno de los dos.
 
 ## Pendientes activos
 
-- **Credenciales de demo fijas en código** (`DemoDataApplicationReadyEventHandler`). Ampliado:
-  ahora siembra 10 tiendas, 4 store admins (con 2-3 tiendas cada uno) y 10 clientes (uno por
-  tienda, round-robin), todos con contraseña `Demo1234`. Los clientes quedan en estados de
-  crédito variados a propósito — sin actividad, uso bajo, uso medio en cuotas con una solicitud
-  pendiente, una solicitud aprobada + una rechazada, y una venta al límite de crédito (S/500) —
-  para poder ver cada pestaña del frontend (admin de sistema, admin de tienda y cliente) con
-  datos reales. El log de arranque imprime la tabla completa de logins. Sigue siendo
-  intencional tenerlas hardcodeadas (datos de prueba, no secretos reales) pero si se quiere
-  evitar hardcodear incluso eso, habría que moverlas a variables de entorno igual que
+- **Credenciales de demo fijas en código** (`DemoDataApplicationReadyEventHandler`). Ampliado de
+  nuevo tras feedback de que el volumen se veía pobre en el frontend: ahora siembra 10 tiendas,
+  4 store admins (con 2-3 tiendas cada uno, sin cambios) y **40 clientes** (4 por tienda), todos
+  con contraseña `Demo1234`. Cada cliente tiene como mínimo 3 operaciones de crédito reales
+  (ventas y/o solicitudes), cicladas en 4 patrones: uso bajo (venta al contado + solicitud
+  pendiente + solicitud aprobada), uso medio (venta en 3 cuotas + solicitud pendiente +
+  solicitud rechazada), mezcla de solicitudes (aprobada + rechazada + venta directa) y **al
+  límite de crédito** (dos ventas que suman ~S/490 de S/500 + una solicitud pendiente pequeña) —
+  1 de cada 4 clientes (10 de 40) queda genuinamente al límite. Se corrigió además un bug real:
+  la primera versión intentaba una venta de S/504 contra un límite de S/500, que el dominio
+  rechaza (`CreditProfile.saleRejectionReason`) — como el código no revisaba el `Result` de esa
+  llamada, la venta nunca se creó y el cliente "al límite" aparecía con el crédito intacto en el
+  frontend. Ahora **todas** las llamadas a `creditSaleCommandService`/
+  `creditPurchaseRequestCommandService` en el seed revisan su `Result` y loguean un `log.warn`
+  si fallan, para que un rechazo silencioso nunca vuelva a pasar desapercibido. El log de
+  arranque imprime la tabla completa de logins agrupada por tienda. Sigue siendo intencional
+  tenerlas hardcodeadas (datos de prueba, no secretos reales) pero si se quiere evitar
+  hardcodear incluso eso, habría que moverlas a variables de entorno igual que
   `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
 - **Proveedor Redis elegido: Upstash.** Ver "Redis" en `docs/estado-store.md`:
   `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`/`REDIS_SSL_ENABLED` con default `localhost`/`false`

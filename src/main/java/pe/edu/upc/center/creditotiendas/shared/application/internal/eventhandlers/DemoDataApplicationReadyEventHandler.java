@@ -34,12 +34,13 @@ import pe.edu.upc.center.creditotiendas.shared.application.result.Result;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
- * Seeds a full demo dataset (several stores, store admins, clients, products and credit
- * activity) so a developer who just brought up the local Docker Postgres has enough data to
- * exercise every tab of the system-admin, store-admin and client (mobile) frontends without
+ * Seeds a full demo dataset (several stores, store admins, many clients, products and heavy
+ * credit activity) so a developer who just brought up the local Docker Postgres has enough data
+ * to exercise every tab of the system-admin, store-admin and client (mobile) frontends without
  * creating anything by hand first.
  *
  * <p>Gated by {@code DEMO_SEED_ENABLED} (never set on Render), never the active profile, so this
@@ -57,6 +58,8 @@ public class DemoDataApplicationReadyEventHandler {
 
     private static final String DEMO_PASSWORD = "Demo1234";
     private static final String DEMO_CURRENCY_CODE = "PEN";
+    private static final BigDecimal CREDIT_LIMIT = new BigDecimal("500.00");
+    private static final int MAX_TERM_DAYS = 90;
 
     private final JdbcTemplate jdbcTemplate;
     private final StoreCommandService storeCommandService;
@@ -131,7 +134,8 @@ public class DemoDataApplicationReadyEventHandler {
             return;
         }
 
-        var credentials = new ArrayList<String>();
+        var storeCredentials = new ArrayList<String>();
+        var clientCredentials = new ArrayList<String>();
 
         var storeIds = seedStores();
         if (storeIds.size() < 10) {
@@ -139,7 +143,7 @@ public class DemoDataApplicationReadyEventHandler {
             return;
         }
 
-        var storeAdmins = seedStoreAdmins(storeIds, credentials);
+        var storeAdmins = seedStoreAdmins(storeIds, storeCredentials);
         if (storeAdmins.size() < 4) {
             log.warn("Demo seed: could not create every demo store admin, aborting the rest of the seed");
             return;
@@ -147,9 +151,11 @@ public class DemoDataApplicationReadyEventHandler {
 
         var productIdsByStore = seedProducts(storeIds);
 
-        seedClientsAndCreditActivity(storeIds, productIdsByStore, currencyId, credentials);
+        seedClientsAndCreditActivity(storeIds, productIdsByStore, currencyId, clientCredentials);
 
-        log.info("Demo seed ready. Logins (all passwords '{}'):\n{}", DEMO_PASSWORD, String.join("\n", credentials));
+        log.info("Demo seed ready. {} stores, {} store admins, {} client logins (all passwords '{}').\nAdmins de tienda:\n{}\nClientes:\n{}",
+                storeIds.size(), storeAdmins.size(), clientCredentials.size(), DEMO_PASSWORD,
+                String.join("\n", storeCredentials), String.join("\n", clientCredentials));
     }
 
     /** 10 stores ("comercios"), all under the single existing system admin. */
@@ -211,7 +217,7 @@ public class DemoDataApplicationReadyEventHandler {
         return storeAdminIds;
     }
 
-    /** A handful of varied products per store. */
+    /** A handful of varied products per store; prices are also used below to size credit activity. */
     private List<List<Long>> seedProducts(List<Long> storeIds) {
         var catalog = new Object[][]{
                 {"Arroz Costeño 5kg", "Saco de arroz extra", ProductTypes.PRODUCT, "25.00", "28.00"},
@@ -243,11 +249,16 @@ public class DemoDataApplicationReadyEventHandler {
     }
 
     /**
-     * 10 clients spread across the stores, each with one credit profile at the store they
-     * shop at. Credit usage is deliberately varied: fresh accounts with no activity, mid-usage
-     * accounts with a pending purchase request and/or a resolved one, and accounts sitting at
-     * (or very near) their credit limit, so every state is visible on both admin dashboards and
-     * the client's own view.
+     * 40 clients (4 per store), each with a credit profile at the store they shop at and at least
+     * 3 real credit operations (sales and/or purchase requests), so every list/filter in the
+     * store-admin and system-admin dashboards has rows to show, and the client mobile view has
+     * data to render for any seeded login. Usage cycles through 4 patterns so a good share of
+     * clients end up genuinely at (or a few soles from) their credit limit, others mid-usage with
+     * a pending request, and others with a mix of approved/rejected requests — every credit-sale
+     * call checks its {@code Result} so a rejected sale never passes silently.
+     *
+     * <p>Product indices below refer to {@code seedProducts}'s catalog: 0 = arroz (S/28.00),
+     * 1 = aceite (S/14.00), 2 = azúcar (S/5.50), 3 = leche (S/4.80), 4 = detergente (S/11.00).</p>
      */
     private void seedClientsAndCreditActivity(List<Long> storeIds, List<List<Long>> productIdsByStore,
                                                 Long currencyId, List<String> credentials) {
@@ -262,15 +273,48 @@ public class DemoDataApplicationReadyEventHandler {
                 {"luis.torres@creditotiendas.pe", "Luis", "Torres"},
                 {"sandra.mamani@creditotiendas.pe", "Sandra", "Mamani"},
                 {"victor.huaman@creditotiendas.pe", "Víctor", "Huamán"},
+                {"fernando.castillo@creditotiendas.pe", "Fernando", "Castillo"},
+                {"gabriela.flores@creditotiendas.pe", "Gabriela", "Flores"},
+                {"ricardo.vargas@creditotiendas.pe", "Ricardo", "Vargas"},
+                {"diana.quispe@creditotiendas.pe", "Diana", "Quispe"},
+                {"raul.ramos@creditotiendas.pe", "Raúl", "Ramos"},
+                {"teresa.salazar@creditotiendas.pe", "Teresa", "Salazar"},
+                {"oscar.zapata@creditotiendas.pe", "Óscar", "Zapata"},
+                {"silvia.ibanez@creditotiendas.pe", "Silvia", "Ibáñez"},
+                {"enrique.cardenas@creditotiendas.pe", "Enrique", "Cárdenas"},
+                {"claudia.medina@creditotiendas.pe", "Claudia", "Medina"},
+                {"manuel.reyes@creditotiendas.pe", "Manuel", "Reyes"},
+                {"beatriz.soto@creditotiendas.pe", "Beatriz", "Soto"},
+                {"hugo.palomino@creditotiendas.pe", "Hugo", "Palomino"},
+                {"elena.carrasco@creditotiendas.pe", "Elena", "Carrasco"},
+                {"adrian.vega@creditotiendas.pe", "Adrián", "Vega"},
+                {"marisol.herrera@creditotiendas.pe", "Marisol", "Herrera"},
+                {"felipe.nunez@creditotiendas.pe", "Felipe", "Núñez"},
+                {"ingrid.aguilar@creditotiendas.pe", "Ingrid", "Aguilar"},
+                {"ruben.campos@creditotiendas.pe", "Rubén", "Campos"},
+                {"nancy.rivas@creditotiendas.pe", "Nancy", "Rivas"},
+                {"alvaro.montes@creditotiendas.pe", "Álvaro", "Montes"},
+                {"gloria.cueva@creditotiendas.pe", "Gloria", "Cueva"},
+                {"esteban.guerra@creditotiendas.pe", "Esteban", "Guerra"},
+                {"milagros.pena@creditotiendas.pe", "Milagros", "Peña"},
+                {"renato.ortiz@creditotiendas.pe", "Renato", "Ortiz"},
+                {"yolanda.cano@creditotiendas.pe", "Yolanda", "Cano"},
+                {"cristian.luna@creditotiendas.pe", "Cristian", "Luna"},
+                {"norma.prado@creditotiendas.pe", "Norma", "Prado"},
+                {"walter.zuniga@creditotiendas.pe", "Walter", "Zúñiga"},
+                {"pilar.bravo@creditotiendas.pe", "Pilar", "Bravo"},
         };
-        // every client shops at a different store, round-robin across the 10 stores
         var rate = new InterestRate(new BigDecimal("45.0000000"), RateTypes.EFFECTIVE, null);
         var lateRate = new LateInterestRate(new BigDecimal("60.0000000"), RateTypes.EFFECTIVE);
 
+        var byStore = new LinkedHashMap<Long, List<String>>();
+        for (var storeId : storeIds) byStore.put(storeId, new ArrayList<>());
+
         for (var i = 0; i < clients.length; i++) {
             var data = clients[i];
-            var storeId = storeIds.get(i);
-            var productIds = productIdsByStore.get(i);
+            var storeIndex = i / 4; // 4 clients per store, in order
+            var storeId = storeIds.get(storeIndex);
+            var productIds = productIdsByStore.get(storeIndex);
 
             var clientResult = userCommandService.handle(new CreateUserCommand(data[0], data[1], data[2], DEMO_PASSWORD, Roles.CLIENT));
             if (!(clientResult instanceof Result.Success<Long, ?> ignored)) {
@@ -278,62 +322,115 @@ public class DemoDataApplicationReadyEventHandler {
                 continue;
             }
 
-            var creditLimit = new BigDecimal("500.00");
             var profileResult = creditProfileCommandService.handle(new CreateCreditProfileCommand(
-                    storeId, data[0], rate, lateRate, currencyId, creditLimit, 90, 25, 5));
+                    storeId, data[0], rate, lateRate, currencyId, CREDIT_LIMIT, MAX_TERM_DAYS, 25, 5));
             if (!(profileResult instanceof Result.Success<Long, ?> profileSuccess)) {
                 log.warn("Demo seed: could not create credit profile for {}: {}", data[0], profileResult);
                 continue;
             }
             var profileId = profileSuccess.value();
-            var riceProductId = productIds.get(0);
-            var oilProductId = productIds.get(1);
+            var name = "%s %s".formatted(data[1], data[2]);
+            var usageSummary = applyCreditPattern(i % 4, profileId, productIds, name, data[0]);
 
-            var usageSummary = switch (i % 5) {
-                // fresh account, no activity at all
-                case 0 -> "sin actividad (crédito disponible completo)";
-                // one single-payment sale, well below the limit
-                case 1 -> {
-                    creditSaleCommandService.handle(new RegisterCreditSaleCommand(
-                            profileId, SaleModalities.SINGLE_PAYMENT, 1, 0,
-                            List.of(new RequestedItem(riceProductId, new BigDecimal("2.00")))));
-                    yield "1 venta al contado, uso bajo";
-                }
-                // an installment sale at mid usage, plus a pending purchase request
-                case 2 -> {
-                    creditSaleCommandService.handle(new RegisterCreditSaleCommand(
-                            profileId, SaleModalities.INSTALLMENTS, 3, 0,
-                            List.of(new RequestedItem(riceProductId, new BigDecimal("5.00")),
-                                    new RequestedItem(oilProductId, new BigDecimal("3.00")))));
-                    creditPurchaseRequestCommandService.handle(new CreateCreditPurchaseRequestCommand(
-                            profileId, List.of(new RequestedItem(oilProductId, new BigDecimal("2.00")))));
-                    yield "uso medio en cuotas + 1 solicitud pendiente";
-                }
-                // a purchase request that gets approved into a sale, then another left pending
-                case 3 -> {
-                    var requestResult = creditPurchaseRequestCommandService.handle(new CreateCreditPurchaseRequestCommand(
-                            profileId, List.of(new RequestedItem(riceProductId, new BigDecimal("4.00")))));
-                    if (requestResult instanceof Result.Success<Long, ?> requestSuccess) {
-                        creditPurchaseRequestCommandService.handle(new ApproveCreditPurchaseRequestCommand(requestSuccess.value()));
-                    }
-                    var rejectedResult = creditPurchaseRequestCommandService.handle(new CreateCreditPurchaseRequestCommand(
-                            profileId, List.of(new RequestedItem(oilProductId, new BigDecimal("10.00")))));
-                    if (rejectedResult instanceof Result.Success<Long, ?> rejectedSuccess) {
-                        creditPurchaseRequestCommandService.handle(new RejectCreditPurchaseRequestCommand(
-                                rejectedSuccess.value(), "Monto solicitado excede el crédito disponible del cliente"));
-                    }
-                    yield "1 solicitud aprobada (venta generada) + 1 solicitud rechazada";
-                }
-                // near/at the credit limit: a big single-payment sale close to the S/500 limit
-                default -> {
-                    creditSaleCommandService.handle(new RegisterCreditSaleCommand(
-                            profileId, SaleModalities.SINGLE_PAYMENT, 1, 0,
-                            List.of(new RequestedItem(riceProductId, new BigDecimal("18.00")))));
-                    yield "venta al límite de crédito (uso ~" + creditLimit + ")";
-                }
-            };
+            byStore.get(storeId).add("  CLIENT | %s | %s | %s".formatted(name, data[0], usageSummary));
+        }
 
-            credentials.add("CLIENT       | %s %s | %s | tienda %d | %s".formatted(data[1], data[2], data[0], storeId, usageSummary));
+        for (var entry : byStore.entrySet()) {
+            credentials.add("Tienda %d:".formatted(entry.getKey()));
+            credentials.addAll(entry.getValue());
+        }
+    }
+
+    /**
+     * Registers at least 3 credit operations for one profile, following one of 4 patterns chosen
+     * by {@code patternIndex} (0..3). Every {@code handle} call checks its {@link Result} and logs
+     * a warning on failure instead of assuming success, so a rejected sale is never silent.
+     *
+     * @return a short Spanish summary of what was seeded, for the credentials log
+     */
+    private String applyCreditPattern(int patternIndex, Long profileId, List<Long> productIds, String clientName, String email) {
+        var arroz = productIds.get(0);
+        var aceite = productIds.get(1);
+        var azucar = productIds.get(2);
+        var leche = productIds.get(3);
+        var detergente = productIds.get(4);
+
+        return switch (patternIndex) {
+            // uso bajo: 1 venta al contado + 1 solicitud pendiente + 1 solicitud aprobada (se vuelve venta)
+            case 0 -> {
+                registerSale(profileId, SaleModalities.SINGLE_PAYMENT, 1, 0,
+                        List.of(new RequestedItem(arroz, new BigDecimal("2.00"))), clientName, "venta al contado");
+                createPendingRequest(profileId, List.of(new RequestedItem(aceite, new BigDecimal("2.00"))), clientName);
+                approveNewRequest(profileId, List.of(new RequestedItem(azucar, new BigDecimal("3.00"))), clientName);
+                yield "uso bajo: 1 venta al contado + 1 solicitud pendiente + 1 solicitud aprobada";
+            }
+            // uso medio: 1 venta en cuotas + 1 solicitud pendiente + 1 solicitud rechazada
+            case 1 -> {
+                registerSale(profileId, SaleModalities.INSTALLMENTS, 3, 0,
+                        List.of(new RequestedItem(arroz, new BigDecimal("5.00")), new RequestedItem(aceite, new BigDecimal("3.00"))),
+                        clientName, "venta en 3 cuotas");
+                createPendingRequest(profileId, List.of(new RequestedItem(azucar, new BigDecimal("2.00"))), clientName);
+                rejectNewRequest(profileId, List.of(new RequestedItem(leche, new BigDecimal("3.00"))), clientName,
+                        "El cliente ya tiene una cuenta en cuotas activa");
+                yield "uso medio en cuotas + 1 solicitud pendiente + 1 solicitud rechazada";
+            }
+            // solicitudes: 1 aprobada (venta generada) + 1 rechazada + 1 venta directa adicional
+            case 2 -> {
+                approveNewRequest(profileId, List.of(new RequestedItem(arroz, new BigDecimal("4.00"))), clientName);
+                rejectNewRequest(profileId, List.of(new RequestedItem(aceite, new BigDecimal("10.00"))), clientName,
+                        "Monto solicitado excede el uso recomendado para este cliente");
+                registerSale(profileId, SaleModalities.SINGLE_PAYMENT, 1, 0,
+                        List.of(new RequestedItem(detergente, new BigDecimal("2.00"))), clientName, "venta al contado adicional");
+                yield "1 solicitud aprobada + 1 solicitud rechazada + 1 venta directa";
+            }
+            // al límite: 2 ventas que llevan el uso a ~98% del límite + 1 solicitud pendiente pequeña
+            default -> {
+                registerSale(profileId, SaleModalities.SINGLE_PAYMENT, 1, 0,
+                        List.of(new RequestedItem(arroz, new BigDecimal("10.00"))), clientName, "venta al contado grande");
+                registerSale(profileId, SaleModalities.INSTALLMENTS, 3, 0,
+                        List.of(new RequestedItem(aceite, new BigDecimal("15.00"))), clientName, "venta en cuotas al límite");
+                createPendingRequest(profileId, List.of(new RequestedItem(azucar, new BigDecimal("1.00"))), clientName);
+                yield "AL LÍMITE DE CRÉDITO (~S/490 de S/" + CREDIT_LIMIT + ") + 1 solicitud pendiente";
+            }
+        };
+    }
+
+    private void registerSale(Long profileId, SaleModalities modality, int installmentCount, int graceDays,
+                               List<RequestedItem> items, String clientName, String label) {
+        var result = creditSaleCommandService.handle(new RegisterCreditSaleCommand(profileId, modality, installmentCount, graceDays, items));
+        if (!(result instanceof Result.Success<Long, ?>)) {
+            log.warn("Demo seed: could not register {} for {} (profile {}): {}", label, clientName, profileId, result);
+        }
+    }
+
+    private void createPendingRequest(Long profileId, List<RequestedItem> items, String clientName) {
+        var result = creditPurchaseRequestCommandService.handle(new CreateCreditPurchaseRequestCommand(profileId, items));
+        if (!(result instanceof Result.Success<Long, ?>)) {
+            log.warn("Demo seed: could not create pending purchase request for {} (profile {}): {}", clientName, profileId, result);
+        }
+    }
+
+    private void approveNewRequest(Long profileId, List<RequestedItem> items, String clientName) {
+        var requestResult = creditPurchaseRequestCommandService.handle(new CreateCreditPurchaseRequestCommand(profileId, items));
+        if (!(requestResult instanceof Result.Success<Long, ?> requestSuccess)) {
+            log.warn("Demo seed: could not create purchase request to approve for {} (profile {}): {}", clientName, profileId, requestResult);
+            return;
+        }
+        var approveResult = creditPurchaseRequestCommandService.handle(new ApproveCreditPurchaseRequestCommand(requestSuccess.value()));
+        if (!(approveResult instanceof Result.Success<?, ?>)) {
+            log.warn("Demo seed: could not approve purchase request {} for {}: {}", requestSuccess.value(), clientName, approveResult);
+        }
+    }
+
+    private void rejectNewRequest(Long profileId, List<RequestedItem> items, String clientName, String reason) {
+        var requestResult = creditPurchaseRequestCommandService.handle(new CreateCreditPurchaseRequestCommand(profileId, items));
+        if (!(requestResult instanceof Result.Success<Long, ?> requestSuccess)) {
+            log.warn("Demo seed: could not create purchase request to reject for {} (profile {}): {}", clientName, profileId, requestResult);
+            return;
+        }
+        var rejectResult = creditPurchaseRequestCommandService.handle(new RejectCreditPurchaseRequestCommand(requestSuccess.value(), reason));
+        if (!(rejectResult instanceof Result.Success<?, ?>)) {
+            log.warn("Demo seed: could not reject purchase request {} for {}: {}", requestSuccess.value(), clientName, rejectResult);
         }
     }
 }

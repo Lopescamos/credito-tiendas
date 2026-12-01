@@ -140,9 +140,13 @@ motivo.
 
 ## Datos de demo
 `DemoDataApplicationReadyEventHandler` (fuera de este BC, en `shared/`) siembra, por cada uno
-de los 10 clientes demo, un `CreditProfile` (límite S/500, TEA 45%, mora 60%) en la tienda que
-le toca y después varía su actividad a propósito: sin ventas, una venta al contado de uso bajo,
-una venta en cuotas + una `CreditPurchaseRequest` pendiente, una solicitud aprobada (genera
-venta) más una rechazada, y una venta al contado que deja el uso cerca del límite. Sirve para
-ver el crédito disponible, las cuotas y las solicitudes en todos sus estados sin tener que
-crear nada a mano. Ver `docs/pendientes.md`.
+de los 40 clientes demo (4 por tienda), un `CreditProfile` (límite S/500, TEA 45%, mora 60%) en
+la tienda que le toca y después registra al menos 3 operaciones de crédito reales, cicladas en
+4 patrones: uso bajo (venta al contado + solicitud pendiente + solicitud aprobada), uso medio
+(venta en 3 cuotas + solicitud pendiente + solicitud rechazada), mezcla de solicitudes
+(aprobada + rechazada + venta directa) y al límite de crédito (dos ventas que suman ~S/490 de
+S/500 + una solicitud pendiente pequeña; 10 de los 40 clientes caen en este patrón). Cada
+llamada a `creditSaleCommandService`/`creditPurchaseRequestCommandService` revisa su `Result` y
+loguea `log.warn` si el dominio la rechaza, para no repetir el bug donde una venta que excedía
+el límite se perdía en silencio. Sirve para ver el crédito disponible, las cuotas y las
+solicitudes en todos sus estados sin tener que crear nada a mano. Ver `docs/pendientes.md`.
