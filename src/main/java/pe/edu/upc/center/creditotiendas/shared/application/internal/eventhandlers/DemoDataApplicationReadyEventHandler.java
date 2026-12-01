@@ -7,6 +7,9 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import pe.edu.upc.center.creditotiendas.billing.application.commandservices.PaymentCommandService;
+import pe.edu.upc.center.creditotiendas.billing.domain.model.commands.RegisterPaymentCommand;
+import pe.edu.upc.center.creditotiendas.billing.domain.model.valueobjects.PaymentMethods;
 import pe.edu.upc.center.creditotiendas.creditmanagement.application.commandservices.CreditProfileCommandService;
 import pe.edu.upc.center.creditotiendas.creditmanagement.application.commandservices.CreditPurchaseRequestCommandService;
 import pe.edu.upc.center.creditotiendas.creditmanagement.application.commandservices.CreditSaleCommandService;
@@ -33,6 +36,7 @@ import pe.edu.upc.center.creditotiendas.storemanagement.domain.repositories.Curr
 import pe.edu.upc.center.creditotiendas.shared.application.result.Result;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +71,7 @@ public class DemoDataApplicationReadyEventHandler {
     private final CreditProfileCommandService creditProfileCommandService;
     private final CreditSaleCommandService creditSaleCommandService;
     private final CreditPurchaseRequestCommandService creditPurchaseRequestCommandService;
+    private final PaymentCommandService paymentCommandService;
     private final ProductCommandService productCommandService;
     private final CurrencyRepository currencyRepository;
     private final boolean demoSeedEnabled;
@@ -77,6 +82,7 @@ public class DemoDataApplicationReadyEventHandler {
                                                  CreditProfileCommandService creditProfileCommandService,
                                                  CreditSaleCommandService creditSaleCommandService,
                                                  CreditPurchaseRequestCommandService creditPurchaseRequestCommandService,
+                                                 PaymentCommandService paymentCommandService,
                                                  ProductCommandService productCommandService,
                                                  CurrencyRepository currencyRepository,
                                                  @Value("${app.seed.demo-data.enabled:false}") boolean demoSeedEnabled) {
@@ -86,6 +92,7 @@ public class DemoDataApplicationReadyEventHandler {
         this.creditProfileCommandService = creditProfileCommandService;
         this.creditSaleCommandService = creditSaleCommandService;
         this.creditPurchaseRequestCommandService = creditPurchaseRequestCommandService;
+        this.paymentCommandService = paymentCommandService;
         this.productCommandService = productCommandService;
         this.currencyRepository = currencyRepository;
         this.demoSeedEnabled = demoSeedEnabled;
@@ -330,6 +337,7 @@ public class DemoDataApplicationReadyEventHandler {
             }
             var profileId = profileSuccess.value();
             var name = "%s %s".formatted(data[1], data[2]);
+            activateRemoteRequestEligibility(profileId, productIds.get(3), name);
             var usageSummary = applyCreditPattern(i % 4, profileId, productIds, name, data[0]);
 
             byStore.get(storeId).add("  CLIENT | %s | %s | %s".formatted(name, data[0], usageSummary));
@@ -400,6 +408,31 @@ public class DemoDataApplicationReadyEventHandler {
         var result = creditSaleCommandService.handle(new RegisterCreditSaleCommand(profileId, modality, installmentCount, graceDays, items));
         if (!(result instanceof Result.Success<Long, ?>)) {
             log.warn("Demo seed: could not register {} for {} (profile {}): {}", label, clientName, profileId, result);
+        }
+    }
+
+    /**
+     * US-08 remote purchase requests require at least one of the profile's sales to already be
+     * {@code PAID_ON_TIME} ({@link pe.edu.upc.center.creditotiendas.creditmanagement.domain.services.PurchaseRequestEligibilityPolicy}).
+     * Registers a tiny single-payment sale and immediately pays its only installment today
+     * (before its due date) so every seeded profile is eligible for the purchase-request
+     * patterns below. The paid installment's capital stops counting as pending credit right
+     * away, so this does not eat into the credit limit used by the patterns that follow.
+     */
+    private void activateRemoteRequestEligibility(Long profileId, Long cheapProductId, String clientName) {
+        var saleResult = creditSaleCommandService.handle(new RegisterCreditSaleCommand(
+                profileId, SaleModalities.SINGLE_PAYMENT, 1, 0,
+                List.of(new RequestedItem(cheapProductId, new BigDecimal("1.00")))));
+        if (!(saleResult instanceof Result.Success<Long, ?> saleSuccess)) {
+            log.warn("Demo seed: could not register the activation sale for {} (profile {}): {}", clientName, profileId, saleResult);
+            return;
+        }
+        var installmentId = jdbcTemplate.queryForObject(
+                "SELECT id FROM installments WHERE credit_sale_id = ?", Long.class, saleSuccess.value());
+        var paymentResult = paymentCommandService.handle(new RegisterPaymentCommand(
+                profileId, List.of(installmentId), LocalDate.now(), PaymentMethods.CASH, "Activación de elegibilidad demo"));
+        if (!(paymentResult instanceof Result.Success<?, ?>)) {
+            log.warn("Demo seed: could not pay the activation installment for {} (profile {}): {}", clientName, profileId, paymentResult);
         }
     }
 

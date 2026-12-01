@@ -21,8 +21,20 @@ nunca solo uno de los dos.
   llamada, la venta nunca se creó y el cliente "al límite" aparecía con el crédito intacto en el
   frontend. Ahora **todas** las llamadas a `creditSaleCommandService`/
   `creditPurchaseRequestCommandService` en el seed revisan su `Result` y loguean un `log.warn`
-  si fallan, para que un rechazo silencioso nunca vuelva a pasar desapercibido. El log de
-  arranque imprime la tabla completa de logins agrupada por tienda. Sigue siendo intencional
+  si fallan, para que un rechazo silencioso nunca vuelva a pasar desapercibido. Esa misma
+  revisión destapó un segundo bug: una `CreditPurchaseRequest` remota (US-08) exige que el
+  perfil ya tenga al menos una venta `PAID_ON_TIME`
+  (`PurchaseRequestEligibilityPolicy.NO_SALE_PAID_ON_TIME`), regla que ningún cliente demo
+  cumplía (nadie tenía pagos), así que toda solicitud fallaba en silencio — es la causa real de
+  que casi no se vieran pedidos en el frontend. Ahora cada perfil arranca con una venta de
+  activación mínima (S/4.80) que se paga de inmediato vía `paymentCommandService`
+  (`RegisterPaymentCommand`, antes de la fecha de vencimiento ⇒ `PAID_ON_TIME`), dejando el
+  perfil elegible para solicitudes sin afectar el crédito disponible de los patrones que siguen
+  (la cuota pagada deja de contar como capital pendiente). Verificado contra Postgres real en
+  Docker: 40 clientes, 110 ventas, 70 solicitudes, 40 pagos de activación, cero `log.warn` en el
+  arranque, y los 10 clientes "al límite" confirmados en S/490.00 de capital pendiente sobre un
+  límite de S/500.00. El log de arranque imprime la tabla completa de logins agrupada por
+  tienda. Sigue siendo intencional
   tenerlas hardcodeadas (datos de prueba, no secretos reales) pero si se quiere evitar
   hardcodear incluso eso, habría que moverlas a variables de entorno igual que
   `ADMIN_EMAIL`/`ADMIN_PASSWORD`.

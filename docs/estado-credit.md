@@ -148,5 +148,9 @@ la tienda que le toca y después registra al menos 3 operaciones de crédito rea
 S/500 + una solicitud pendiente pequeña; 10 de los 40 clientes caen en este patrón). Cada
 llamada a `creditSaleCommandService`/`creditPurchaseRequestCommandService` revisa su `Result` y
 loguea `log.warn` si el dominio la rechaza, para no repetir el bug donde una venta que excedía
-el límite se perdía en silencio. Sirve para ver el crédito disponible, las cuotas y las
-solicitudes en todos sus estados sin tener que crear nada a mano. Ver `docs/pendientes.md`.
+el límite se perdía en silencio. Antes de aplicar los patrones, cada perfil recibe además una
+venta de activación mínima pagada el mismo día (`paymentCommandService`), porque
+`PurchaseRequestEligibilityPolicy` exige al menos una venta `PAID_ON_TIME` para poder crear una
+`CreditPurchaseRequest` remota — sin ella toda solicitud del seed fallaba en silencio. Sirve
+para ver el crédito disponible, las cuotas y las solicitudes en todos sus estados sin tener que
+crear nada a mano. Ver `docs/pendientes.md`.
