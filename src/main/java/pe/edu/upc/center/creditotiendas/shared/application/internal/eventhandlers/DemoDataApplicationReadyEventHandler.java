@@ -119,6 +119,12 @@ public class DemoDataApplicationReadyEventHandler {
         jdbcTemplate.update("DELETE FROM late_fees");
         jdbcTemplate.update("DELETE FROM installments");
         jdbcTemplate.update("DELETE FROM purchase_request_details");
+        // credit_sales.origin_purchase_request_id y credit_purchase_requests.generated_sale_id
+        // se referencian mutuamente (FK circular). No se puede poner generated_sale_id en NULL
+        // (ck_credit_purchase_requests_answer exige que las solicitudes APPROVED lo tengan), así
+        // que se rompe el ciclo por el otro lado: se limpia origin_purchase_request_id para poder
+        // borrar primero credit_purchase_requests y luego credit_sales sin dejar referencias colgando.
+        jdbcTemplate.update("UPDATE credit_sales SET origin_purchase_request_id = NULL");
         jdbcTemplate.update("DELETE FROM credit_purchase_requests");
         jdbcTemplate.update("DELETE FROM sale_details");
         jdbcTemplate.update("DELETE FROM credit_sales");
