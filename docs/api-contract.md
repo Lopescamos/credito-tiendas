@@ -189,9 +189,7 @@ No existe `DELETE /api/v1/users/{userId}` (hard-delete) — ver "Huecos conocido
 | Método y ruta | Quién | Propósito |
 |---|---|---|
 | `GET /api/v1/credit-profiles/{creditProfileId}/account-statements` | dueño o `STORE_ADMIN` | Estados de cuenta del perfil |
-| `GET /api/v1/account-statements/{accountStatementId}` | cualquier autenticado* | Un estado de cuenta con detalle |
-
-\* *la verificación de pertenencia es ligera (no hay `@PreAuthorize` por id de recurso) — revisar si se necesita reforzar antes de exponerlo en el frontend sin control adicional.*
+| `GET /api/v1/account-statements/{accountStatementId}` | dueño o `STORE_ADMIN` del perfil | Un estado de cuenta con detalle |
 
 **Response** `AccountStatementResource`: `{ id, creditProfileId, period, cutoffDate, previousBalance, periodPurchases, periodPayments, periodInterest, periodLateFees, finalBalance, details: [{ id, movementType, description, amount, date }] }`
 
