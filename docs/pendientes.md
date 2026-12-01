@@ -7,6 +7,51 @@ nunca solo uno de los dos.
 
 ## Pendientes activos
 
+- **"Estados de cuenta" vacío en el frontend: no es bug de UI, falta generar los datos.**
+  `account_statements` tiene 0 filas en la base de demo. `AccountStatementsController` es
+  solo-lectura (US-06): el estado de cuenta se genera automáticamente el día de corte
+  (`cutoffDay`) vía el scheduler de Billing, o manualmente con
+  `POST /api/v1/admin/billing/jobs/account-statements` (`AdminBillingJobsController`,
+  `SYSTEM_ADMIN`). El seed de demo nunca dispara ese job, así que no hay ninguno creado todavía.
+  Falta decidir: ¿el seed debería llamar a ese endpoint admin al final para dejar estados de
+  cuenta ya generados para la demo, o se deja así y se dispara a mano cuando se necesite ver la
+  pantalla con datos?
+  - **"Pagos" reportado también sin valores/filtro funcionando** — a diferencir de Estados de
+    cuenta, esto SÍ tiene datos reales en la base (40 filas, los pagos de activación que crea el
+    seed). Si la pantalla de Pagos no muestra nada pese a eso, es un problema de frontend (fetch
+    al endpoint incorrecto, filtro mal armado, o similar) y no de falta de datos — pendiente de
+    diagnosticar con el equipo de frontend, ya que el backend no es responsable aquí.
+  - **`late_fees` (0 filas) y `operation_logs` (solo 5 filas) también quedan vacíos/escasos en
+    la demo**, por la misma causa: `late_fees` se genera por el sweep de mora del scheduler de
+    Billing cuando una cuota vence sin pagar (`POST /api/v1/admin/billing/jobs/overdue-sweep`),
+    que el seed tampoco dispara; `operation_logs` solo registra las operaciones cubiertas por el
+    aspecto AOP de Audit, no cada acción del seed. Si se decide llamar a los jobs admin al final
+    del seed para "Estados de cuenta", conviene resolver mora en la misma pasada (requiere que
+    algunas cuotas del seed tengan fecha de vencimiento ya pasada para que el sweep encuentre
+    algo que marcar).
+- **Confirmado: editar/desactivar SÍ existe en todas las pantallas de admin de tienda** (no falta
+  ningún endpoint ahí, patrón consistente "nunca hard-delete, siempre `.../status`" en todo el
+  backend): perfiles de crédito (`PUT /api/v1/credit-profiles/{id}` +
+  `PATCH .../status`), productos (`PUT /api/v1/products/{id}` + `PATCH .../status`), tiendas
+  (`PUT /api/v1/stores/{id}` + `PATCH .../status`). Si en el frontend de admin de tienda falta el
+  botón en alguna de estas tres pantallas, es un hueco de UI, no de API.
+- **Gestión de admins de tienda desde el panel de System Admin: falta UI, el backend ya existe.**
+  El super admin no tiene en el frontend dónde asignar/quitar tiendas a un `STORE_ADMIN` ya
+  creado, ni dónde ver a qué tienda(s) pertenece. Endpoints ya construidos y funcionando (los usa
+  el propio seed de demo):
+  - `POST /api/v1/users` — crear admin de tienda o cliente (`role`: `STORE_ADMIN`/`CLIENT`).
+  - `POST /api/v1/users/{userId}/stores` — asignar una tienda a un admin (`{ "storeId": N }`,
+    repetir por cada tienda).
+  - `DELETE /api/v1/users/{userId}/stores/{storeId}` — quitarle una tienda.
+  - `GET /api/v1/users/{userId}` y `GET /api/v1/users` — ya devuelven `storeIds: [Long]` en
+    `UserResource`, el dato para mapear "admin → sus tiendas" ya está expuesto, solo falta
+    pintarlo.
+  - `PUT /api/v1/users/{userId}` — editar nombre/apellido (no email, password ni rol).
+  - `PATCH /api/v1/users/{userId}/status` — activar/desactivar (soft-delete: bloquea login vía
+    `UserDetailsImpl` y los permisos de `IamContextFacadeImpl`, no borra nada).
+  - **No existe `DELETE /api/v1/users/{userId}`** (eliminación real/hard-delete de un usuario) —
+    si se quiere, hay que decidir primero qué pasa con sus tiendas/perfiles de crédito/ventas
+    asociadas antes de construirlo.
 - **Credenciales de demo fijas en código** (`DemoDataApplicationReadyEventHandler`). Ampliado de
   nuevo tras feedback de que el volumen se veía pobre en el frontend: ahora siembra 10 tiendas,
   4 store admins (con 2-3 tiendas cada uno, sin cambios) y **40 clientes** (4 por tienda), todos

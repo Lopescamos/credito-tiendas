@@ -21,6 +21,13 @@ strategy genera los nombres de tabla. Migración: `V1__create_iam_tables.sql`.
   `GET /api/v1/users` — solo `SYSTEM_ADMIN`
 - `GET /api/v1/users/me` — cualquier usuario autenticado
 - `GET /api/v1/roles` — solo `SYSTEM_ADMIN`
+- **No existe `DELETE /api/v1/users/{id}`** (hard-delete de usuarios). El único "borrado" es
+  `PATCH /api/v1/users/{id}/status` (soft-delete, bloquea login y permisos sin perder historial).
+  Si se quiere un hard-delete real, falta decidir qué pasa con sus tiendas/perfiles de
+  crédito/ventas asociadas antes de construirlo. Ver `docs/pendientes.md`.
+- **El frontend del System Admin aún no pinta `storeIds` ni ofrece asignar/quitar tienda a un
+  `STORE_ADMIN` ya creado**, aunque los endpoints (`POST`/`DELETE .../stores[/{storeId}]`) ya
+  funcionan — confirmado contra el seed de demo. Gap de UI, no de API. Ver `docs/pendientes.md`.
 
 ## Reglas de negocio
 Email único (normalizado a minúsculas); por API solo se crean `STORE_ADMIN`/`CLIENT`; el
