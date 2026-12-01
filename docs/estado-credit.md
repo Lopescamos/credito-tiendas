@@ -137,3 +137,12 @@ Con curl punta a punta: plan 346.75/346.75/346.77; editar el perfil no cambia la
 y plazo → 422; acceso de otra tienda → 403. Elegibilidad 422 → tras marcar una venta
 `PAID_ON_TIME` (simulando Billing) → solicitud, aprobación (venta enlazada) y rechazo con
 motivo.
+
+## Datos de demo
+`DemoDataApplicationReadyEventHandler` (fuera de este BC, en `shared/`) siembra, por cada uno
+de los 10 clientes demo, un `CreditProfile` (límite S/500, TEA 45%, mora 60%) en la tienda que
+le toca y después varía su actividad a propósito: sin ventas, una venta al contado de uso bajo,
+una venta en cuotas + una `CreditPurchaseRequest` pendiente, una solicitud aprobada (genera
+venta) más una rechazada, y una venta al contado que deja el uso cerca del límite. Sirve para
+ver el crédito disponible, las cuotas y las solicitudes en todos sus estados sin tener que
+crear nada a mano. Ver `docs/pendientes.md`.
