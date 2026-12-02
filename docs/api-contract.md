@@ -56,6 +56,7 @@ los 5 bounded contexts: IAM, Store Management, Credit Management, Billing y Audi
 | `PATCH /api/v1/users/{userId}/status` | `SYSTEM_ADMIN` | Activar/desactivar (soft-delete, bloquea login) |
 | `POST /api/v1/users/{userId}/stores` | `SYSTEM_ADMIN` | Asignar una tienda a un admin de tienda |
 | `DELETE /api/v1/users/{userId}/stores/{storeId}` | `SYSTEM_ADMIN` | Quitarle una tienda |
+| `DELETE /api/v1/users/{userId}` | `SYSTEM_ADMIN` | Hard-delete real del usuario |
 
 **Request** `CreateUserResource`: `{ email, firstName, lastName, password (8-72), role: "STORE_ADMIN"|"CLIENT" }`
 **Request** `UpdateUserResource`: `{ firstName, lastName }`
@@ -63,7 +64,9 @@ los 5 bounded contexts: IAM, Store Management, Credit Management, Billing y Audi
 **Request** `AssignUserToStoreResource`: `{ storeId: Long }`
 **Response** `UserResource`: `{ id, email, firstName, lastName, role, active, storeIds: [Long] }`
 
-No existe `DELETE /api/v1/users/{userId}` (hard-delete) — ver "Huecos conocidos".
+`DELETE /api/v1/users/{userId}` devuelve 204 si el usuario no tiene tiendas asignadas ni
+perfiles de crédito; 409 si tiene cualquiera de los dos (se bloquea, nunca se borra en cascada);
+422 si es el propio sistema admin.
 
 ### Roles
 | Método y ruta | Quién | Propósito |
@@ -216,9 +219,6 @@ Sin escritura por API a propósito: solo lo llena el aspecto de auditoría inter
 
 ## Huecos conocidos / en progreso
 
-- **No existe `DELETE /api/v1/users/{userId}`** (hard-delete). El único "borrado" en todo el
-  backend es activar/desactivar vía `.../status` — mismo patrón en usuarios, tiendas, productos
-  y perfiles de crédito.
 - **`account_statements` y `late_fees` aparecen vacíos hasta que corran los jobs de Billing**
   (`POST /api/v1/admin/billing/jobs/account-statements` y `/overdue-sweep`). No se generan al
   registrar una venta ni un pago — son resultado de un job (automático a medianoche en prod, o

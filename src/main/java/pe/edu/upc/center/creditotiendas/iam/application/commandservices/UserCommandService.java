@@ -12,5 +12,6 @@ public interface UserCommandService {
     Result<User, ApplicationError> handle(UpdateUserStatusCommand command);
     Result<User, ApplicationError> handle(AssignUserToStoreCommand command);
     Result<User, ApplicationError> handle(UnassignUserFromStoreCommand command);
+    Result<Long, ApplicationError> handle(DeleteUserCommand command);
     void handle(SeedSystemAdminCommand command);
 }
