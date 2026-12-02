@@ -7,6 +7,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import pe.edu.upc.center.creditotiendas.billing.application.commandservices.BillingJobsCommandService;
 import pe.edu.upc.center.creditotiendas.billing.application.commandservices.PaymentCommandService;
 import pe.edu.upc.center.creditotiendas.billing.domain.model.commands.RegisterPaymentCommand;
 import pe.edu.upc.center.creditotiendas.billing.domain.model.valueobjects.PaymentMethods;
@@ -64,6 +65,8 @@ public class DemoDataApplicationReadyEventHandler {
     private static final String DEMO_CURRENCY_CODE = "PEN";
     private static final BigDecimal CREDIT_LIMIT = new BigDecimal("500.00");
     private static final int MAX_TERM_DAYS = 90;
+    private static final int STATEMENT_CUTOFF_DAY = 25; // same cutoffDay every seeded credit profile uses
+    private static final int OVERDUE_BACKDATE_DAYS = 40; // > the ~30-day first-installment term, so it lands in the past
 
     private final JdbcTemplate jdbcTemplate;
     private final StoreCommandService storeCommandService;
@@ -72,6 +75,7 @@ public class DemoDataApplicationReadyEventHandler {
     private final CreditSaleCommandService creditSaleCommandService;
     private final CreditPurchaseRequestCommandService creditPurchaseRequestCommandService;
     private final PaymentCommandService paymentCommandService;
+    private final BillingJobsCommandService billingJobsCommandService;
     private final ProductCommandService productCommandService;
     private final CurrencyRepository currencyRepository;
     private final boolean demoSeedEnabled;
@@ -83,6 +87,7 @@ public class DemoDataApplicationReadyEventHandler {
                                                  CreditSaleCommandService creditSaleCommandService,
                                                  CreditPurchaseRequestCommandService creditPurchaseRequestCommandService,
                                                  PaymentCommandService paymentCommandService,
+                                                 BillingJobsCommandService billingJobsCommandService,
                                                  ProductCommandService productCommandService,
                                                  CurrencyRepository currencyRepository,
                                                  @Value("${app.seed.demo-data.enabled:false}") boolean demoSeedEnabled) {
@@ -93,6 +98,7 @@ public class DemoDataApplicationReadyEventHandler {
         this.creditSaleCommandService = creditSaleCommandService;
         this.creditPurchaseRequestCommandService = creditPurchaseRequestCommandService;
         this.paymentCommandService = paymentCommandService;
+        this.billingJobsCommandService = billingJobsCommandService;
         this.productCommandService = productCommandService;
         this.currencyRepository = currencyRepository;
         this.demoSeedEnabled = demoSeedEnabled;
@@ -164,10 +170,17 @@ public class DemoDataApplicationReadyEventHandler {
 
         var productIdsByStore = seedProducts(storeIds);
 
-        seedClientsAndCreditActivity(storeIds, productIdsByStore, currencyId, clientCredentials);
+        var clientCount = seedClientsAndCreditActivity(storeIds, productIdsByStore, currencyId, clientCredentials);
+
+        var overdueCount = billingJobsCommandService.runOverdueSweep(LocalDate.now());
+        var statementResult = billingJobsCommandService.runAccountStatementGeneration(LocalDate.now().withDayOfMonth(STATEMENT_CUTOFF_DAY));
+        log.info("Demo seed: billing jobs ran at startup - {} cuotas marcadas OVERDUE (con su mora calculada), "
+                + "estados de cuenta: {} elegibles / {} generados / {} saltados / {} fallidos",
+                overdueCount, statementResult.eligibleProfiles(), statementResult.generated(),
+                statementResult.skipped(), statementResult.failed());
 
         log.info("Demo seed ready. {} stores, {} store admins, {} client logins (all passwords '{}').\nAdmins de tienda:\n{}\nClientes:\n{}",
-                storeIds.size(), storeAdmins.size(), clientCredentials.size(), DEMO_PASSWORD,
+                storeIds.size(), storeAdmins.size(), clientCount, DEMO_PASSWORD,
                 String.join("\n", storeCredentials), String.join("\n", clientCredentials));
     }
 
@@ -273,7 +286,7 @@ public class DemoDataApplicationReadyEventHandler {
      * <p>Product indices below refer to {@code seedProducts}'s catalog: 0 = arroz (S/28.00),
      * 1 = aceite (S/14.00), 2 = azúcar (S/5.50), 3 = leche (S/4.80), 4 = detergente (S/11.00).</p>
      */
-    private void seedClientsAndCreditActivity(List<Long> storeIds, List<List<Long>> productIdsByStore,
+    private int seedClientsAndCreditActivity(List<Long> storeIds, List<List<Long>> productIdsByStore,
                                                 Long currencyId, List<String> credentials) {
         var clients = new String[][]{
                 {"lucia.gomez@creditotiendas.pe", "Lucía", "Gómez"},
@@ -322,6 +335,7 @@ public class DemoDataApplicationReadyEventHandler {
 
         var byStore = new LinkedHashMap<Long, List<String>>();
         for (var storeId : storeIds) byStore.put(storeId, new ArrayList<>());
+        var createdClients = 0;
 
         for (var i = 0; i < clients.length; i++) {
             var data = clients[i];
@@ -347,12 +361,14 @@ public class DemoDataApplicationReadyEventHandler {
             var usageSummary = applyCreditPattern(i % 4, profileId, productIds, name, data[0]);
 
             byStore.get(storeId).add("  CLIENT | %s | %s | %s".formatted(name, data[0], usageSummary));
+            createdClients++;
         }
 
         for (var entry : byStore.entrySet()) {
             credentials.add("Tienda %d:".formatted(entry.getKey()));
             credentials.addAll(entry.getValue());
         }
+        return createdClients;
     }
 
     /**
@@ -397,24 +413,38 @@ public class DemoDataApplicationReadyEventHandler {
                         List.of(new RequestedItem(detergente, new BigDecimal("2.00"))), clientName, "venta al contado adicional");
                 yield "1 solicitud aprobada + 1 solicitud rechazada + 1 venta directa";
             }
-            // al límite: 2 ventas que llevan el uso a ~98% del límite + 1 solicitud pendiente pequeña
+            // al límite: 2 ventas que llevan el uso a ~98% del límite + 1 solicitud pendiente pequeña;
+            // la venta al contado además se deja vencida (y en mora) para poblar esas pantallas
             default -> {
-                registerSale(profileId, SaleModalities.SINGLE_PAYMENT, 1, 0,
+                var saleId = registerSale(profileId, SaleModalities.SINGLE_PAYMENT, 1, 0,
                         List.of(new RequestedItem(arroz, new BigDecimal("10.00"))), clientName, "venta al contado grande");
+                backdateSaleDueDate(saleId, OVERDUE_BACKDATE_DAYS);
                 registerSale(profileId, SaleModalities.INSTALLMENTS, 3, 0,
                         List.of(new RequestedItem(aceite, new BigDecimal("15.00"))), clientName, "venta en cuotas al límite");
                 createPendingRequest(profileId, List.of(new RequestedItem(azucar, new BigDecimal("1.00"))), clientName);
-                yield "AL LÍMITE DE CRÉDITO (~S/490 de S/" + CREDIT_LIMIT + ") + 1 solicitud pendiente";
+                yield "AL LÍMITE DE CRÉDITO (~S/490 de S/" + CREDIT_LIMIT + ") + en mora + 1 solicitud pendiente";
             }
         };
     }
 
-    private void registerSale(Long profileId, SaleModalities modality, int installmentCount, int graceDays,
+    private Long registerSale(Long profileId, SaleModalities modality, int installmentCount, int graceDays,
                                List<RequestedItem> items, String clientName, String label) {
         var result = creditSaleCommandService.handle(new RegisterCreditSaleCommand(profileId, modality, installmentCount, graceDays, items));
-        if (!(result instanceof Result.Success<Long, ?>)) {
-            log.warn("Demo seed: could not register {} for {} (profile {}): {}", label, clientName, profileId, result);
+        if (result instanceof Result.Success<Long, ?> success) {
+            return success.value();
         }
+        log.warn("Demo seed: could not register {} for {} (profile {}): {}", label, clientName, profileId, result);
+        return null;
+    }
+
+    /**
+     * Pushes every installment of a sale back by {@code daysAgo} days so the next overdue sweep
+     * (run once at the end of the seed) finds something real to mark {@code OVERDUE} and cost a
+     * late fee, instead of every seeded installment sitting safely in the future.
+     */
+    private void backdateSaleDueDate(Long creditSaleId, int daysAgo) {
+        if (creditSaleId == null) return;
+        jdbcTemplate.update("UPDATE installments SET due_date = due_date - ? WHERE credit_sale_id = ?", daysAgo, creditSaleId);
     }
 
     /**
