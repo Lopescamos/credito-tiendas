@@ -7,28 +7,11 @@ nunca solo uno de los dos.
 
 ## Pendientes activos
 
-- **"Estados de cuenta" vacío en el frontend: no es bug de UI, falta generar los datos.**
-  `account_statements` tiene 0 filas en la base de demo. `AccountStatementsController` es
-  solo-lectura (US-06): el estado de cuenta se genera automáticamente el día de corte
-  (`cutoffDay`) vía el scheduler de Billing, o manualmente con
-  `POST /api/v1/admin/billing/jobs/account-statements` (`AdminBillingJobsController`,
-  `SYSTEM_ADMIN`). El seed de demo nunca dispara ese job, así que no hay ninguno creado todavía.
-  Falta decidir: ¿el seed debería llamar a ese endpoint admin al final para dejar estados de
-  cuenta ya generados para la demo, o se deja así y se dispara a mano cuando se necesite ver la
-  pantalla con datos?
-  - **"Pagos" reportado también sin valores/filtro funcionando** — a diferencir de Estados de
-    cuenta, esto SÍ tiene datos reales en la base (40 filas, los pagos de activación que crea el
-    seed). Si la pantalla de Pagos no muestra nada pese a eso, es un problema de frontend (fetch
-    al endpoint incorrecto, filtro mal armado, o similar) y no de falta de datos — pendiente de
-    diagnosticar con el equipo de frontend, ya que el backend no es responsable aquí.
-  - **`late_fees` (0 filas) y `operation_logs` (solo 5 filas) también quedan vacíos/escasos en
-    la demo**, por la misma causa: `late_fees` se genera por el sweep de mora del scheduler de
-    Billing cuando una cuota vence sin pagar (`POST /api/v1/admin/billing/jobs/overdue-sweep`),
-    que el seed tampoco dispara; `operation_logs` solo registra las operaciones cubiertas por el
-    aspecto AOP de Audit, no cada acción del seed. Si se decide llamar a los jobs admin al final
-    del seed para "Estados de cuenta", conviene resolver mora en la misma pasada (requiere que
-    algunas cuotas del seed tengan fecha de vencimiento ya pasada para que el sweep encuentre
-    algo que marcar).
+- **"Pagos" reportado sin valores/filtro funcionando pese a tener datos reales** — hay 40 filas
+  reales en la base (los pagos de activación que crea el seed). Si la pantalla de Pagos no
+  muestra nada pese a eso, es un problema de frontend (fetch al endpoint incorrecto, filtro mal
+  armado, o similar) y no de falta de datos — pendiente de diagnosticar con el equipo de
+  frontend, ya que el backend no es responsable aquí.
 - **Confirmado: editar/desactivar SÍ existe en todas las pantallas de admin de tienda** (no falta
   ningún endpoint ahí, patrón consistente "nunca hard-delete, siempre `.../status`" en todo el
   backend): perfiles de crédito (`PUT /api/v1/credit-profiles/{id}` +
@@ -83,6 +66,21 @@ nunca solo uno de los dos.
   tenerlas hardcodeadas (datos de prueba, no secretos reales) pero si se quiere evitar
   hardcodear incluso eso, habría que moverlas a variables de entorno igual que
   `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
+  **Ahora además dispara los dos jobs de Billing al final del seed** (inyecta
+  `BillingJobsCommandService`, el mismo que usa `AdminBillingJobsController`): la venta "al
+  contado grande" de los 10 clientes "al límite" se backdatea 40 días (`backdateSaleDueDate`,
+  UPDATE directo sobre `installments.due_date`, ya que el dominio no acepta una fecha de venta
+  explícita) para que caiga antes de hoy, luego `runOverdueSweep(LocalDate.now())` la marca
+  `OVERDUE` y calcula su mora, y `runAccountStatementGeneration` corre con el día forzado a 25
+  (el `cutoffDay` de todos los perfiles demo) para generar el estado de cuenta de los 40 de una
+  vez. Verificado contra Postgres real en Docker: 10 cuotas marcadas `OVERDUE` (con su
+  `late_fee`), 40/40 estados de cuenta generados, 0 saltados, 0 fallidos. Antes de este cambio
+  `late_fees`, `account_statements` y `account_statement_details` quedaban en 0 filas porque
+  esos datos solo se generan por el scheduler de Billing o a mano vía
+  `POST /api/v1/admin/billing/jobs/{overdue-sweep,account-statements}`, y el seed nunca los
+  disparaba. De paso se corrigió un bug cosmético: el log de arranque reportaba "50 client
+  logins" en vez de 40 porque contaba también las 10 líneas de encabezado "Tienda N:" que
+  agrupan el log por tienda.
 - **Proveedor Redis elegido: Upstash.** Ver "Redis" en `docs/estado-store.md`:
   `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`/`REDIS_SSL_ENABLED` con default `localhost`/`false`
   en todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Base de

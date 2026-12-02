@@ -141,6 +141,13 @@ aceptada como el mismo patrón de ciclo de ACL que IAM ↔ Store.
 - `AdminBillingJobsControllerTest` — `@WebMvcTest` del endpoint admin: `SYSTEM_ADMIN` → 200,
   `STORE_ADMIN` → 403, anónimo → 401.
 
+## Consumido por el seed de demo
+`DemoDataApplicationReadyEventHandler` (`shared/application/internal/eventhandlers/`) inyecta
+`BillingJobsCommandService` y, al final del seed, llama `runOverdueSweep` y
+`runAccountStatementGeneration` directamente (mismo servicio que `AdminBillingJobsController`),
+para que `late_fees` y `account_statements` no queden vacíos en la demo — antes solo se
+generaban por el scheduler real o a mano. Detalle en `pendientes.md`.
+
 ## Pendiente de este BC
 Ver `pendientes.md` para el detalle completo (fórmula de "purchases" aproximada, Credit no
 escucha sus propios eventos, scheduler sin probar contra Postgres real con el cron real
