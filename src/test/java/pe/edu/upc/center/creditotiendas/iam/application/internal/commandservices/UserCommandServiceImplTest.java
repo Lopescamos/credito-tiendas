@@ -6,12 +6,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.AuthenticatedUser;
+import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalCreditService;
 import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalStoreService;
 import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.hashing.HashingService;
 import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.tokens.TokenService;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.aggregates.User;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.AssignUserToStoreCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.CreateUserCommand;
+import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.DeleteUserCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.SignInCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.UnassignUserFromStoreCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.UpdateUserStatusCommand;
@@ -45,13 +47,14 @@ class UserCommandServiceImplTest {
     @Mock private HashingService hashingService;
     @Mock private TokenService tokenService;
     @Mock private ExternalStoreService externalStoreService;
+    @Mock private ExternalCreditService externalCreditService;
 
     private UserCommandServiceImpl service;
 
     @BeforeEach
     void setUp() {
         when(hashingService.encode(anyString())).thenReturn("hashed");
-        service = new UserCommandServiceImpl(userRepository, hashingService, tokenService, externalStoreService);
+        service = new UserCommandServiceImpl(userRepository, hashingService, tokenService, externalStoreService, externalCreditService);
     }
 
     // --- sign-in -----------------------------------------------------------------------------
@@ -261,6 +264,69 @@ class UserCommandServiceImplTest {
 
         assertThat(result.isSuccess()).isTrue();
         assertThat(valueOf(result).getActiveStoreIds()).isEmpty();
+    }
+
+    // --- delete --------------------------------------------------------------------------------
+
+    @Test
+    void deleteFailsWhenUserDoesNotExist() {
+        when(userRepository.findById(1L)).thenReturn(Optional.empty());
+
+        var result = service.handle(new DeleteUserCommand(1L));
+
+        assertThat(result.isFailure()).isTrue();
+        assertThat(errorOf(result).code()).isEqualTo("USER_NOT_FOUND");
+    }
+
+    @Test
+    void deleteFailsWhenUserIsTheSystemAdmin() {
+        var admin = activeUser(1L, "admin@test.local", Roles.SYSTEM_ADMIN);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(admin));
+
+        var result = service.handle(new DeleteUserCommand(1L));
+
+        assertThat(result.isFailure()).isTrue();
+        assertThat(errorOf(result).code()).isEqualTo("BUSINESS_RULE_VIOLATION");
+        verify(userRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void deleteFailsWhenUserStillHasStoreAssignments() {
+        var user = activeUser(1L, "pedro@test.local", Roles.STORE_ADMIN);
+        user.assignToStore(10L);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+
+        var result = service.handle(new DeleteUserCommand(1L));
+
+        assertThat(result.isFailure()).isTrue();
+        assertThat(errorOf(result).code()).isEqualTo("USER_CONFLICT");
+        verify(userRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void deleteFailsWhenUserStillHasCreditProfiles() {
+        var user = activeUser(1L, "cliente@test.local", Roles.CLIENT);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(externalCreditService.hasCreditProfiles(1L)).thenReturn(true);
+
+        var result = service.handle(new DeleteUserCommand(1L));
+
+        assertThat(result.isFailure()).isTrue();
+        assertThat(errorOf(result).code()).isEqualTo("USER_CONFLICT");
+        verify(userRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void deleteRemovesTheUserWhenNothingIsLinkedToIt() {
+        var user = activeUser(1L, "cliente@test.local", Roles.CLIENT);
+        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
+        when(externalCreditService.hasCreditProfiles(1L)).thenReturn(false);
+
+        var result = service.handle(new DeleteUserCommand(1L));
+
+        assertThat(result.isSuccess()).isTrue();
+        assertThat(valueOf(result)).isEqualTo(1L);
+        verify(userRepository).deleteById(1L);
     }
 
     // --- helpers -----------------------------------------------------------------------------

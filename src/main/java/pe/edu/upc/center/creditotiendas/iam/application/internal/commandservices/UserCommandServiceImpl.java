@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.AuthenticatedUser;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.UserCommandService;
+import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalCreditService;
 import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalStoreService;
 import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.hashing.HashingService;
 import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.tokens.TokenService;
@@ -30,6 +31,7 @@ public class UserCommandServiceImpl implements UserCommandService {
     private final HashingService hashingService;
     private final TokenService tokenService;
     private final ExternalStoreService externalStoreService;
+    private final ExternalCreditService externalCreditService;
 
     /**
      * Compared against when the email does not exist, so an unknown email takes as long as a wrong
@@ -38,11 +40,13 @@ public class UserCommandServiceImpl implements UserCommandService {
     private final String dummyPasswordHash;
 
     public UserCommandServiceImpl(UserRepository userRepository, HashingService hashingService,
-                                  TokenService tokenService, ExternalStoreService externalStoreService) {
+                                  TokenService tokenService, ExternalStoreService externalStoreService,
+                                  ExternalCreditService externalCreditService) {
         this.userRepository = userRepository;
         this.hashingService = hashingService;
         this.tokenService = tokenService;
         this.externalStoreService = externalStoreService;
+        this.externalCreditService = externalCreditService;
         this.dummyPasswordHash = hashingService.encode("dummy-password-for-timing-protection");
     }
 
@@ -133,6 +137,36 @@ public class UserCommandServiceImpl implements UserCommandService {
                         "UserStore", "user %d, store %d".formatted(user.getId(), command.storeId())));
             return Result.success(user.unassignFromStore(command.storeId()));
         });
+    }
+
+    /**
+     * Hard-delete (US-14 follow-up): rejected with 409 if the user still has store assignments
+     * or credit profiles, so no orphaned data is ever left behind. The system admin can never be
+     * deleted this way. {@link UpdateUserStatusCommand} remains the reversible alternative.
+     */
+    @Override
+    public Result<Long, ApplicationError> handle(DeleteUserCommand command) {
+        var user = userRepository.findById(command.userId());
+        if (user.isEmpty())
+            return Result.failure(ApplicationError.notFound("User", command.userId().toString()));
+
+        if (user.get().isSystemAdmin())
+            return Result.failure(ApplicationError.businessRuleViolation(
+                    "User", "User %d is the system admin and cannot be deleted".formatted(command.userId())));
+        if (!user.get().getStoreAssignments().isEmpty())
+            return Result.failure(ApplicationError.conflict(
+                    "User", "User %d still has store assignments and cannot be deleted".formatted(command.userId())));
+        if (externalCreditService.hasCreditProfiles(command.userId()))
+            return Result.failure(ApplicationError.conflict(
+                    "User", "User %d still has credit profiles and cannot be deleted".formatted(command.userId())));
+
+        try {
+            userRepository.deleteById(command.userId());
+            return Result.success(command.userId());
+        } catch (Exception e) {
+            log.error("Error deleting user", e);
+            return Result.failure(ApplicationError.unexpected("delete-user", "The user could not be deleted"));
+        }
     }
 
     @Override

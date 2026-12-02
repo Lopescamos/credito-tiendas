@@ -60,4 +60,9 @@ public class UserRepositoryImpl implements UserRepository {
         var saved = userPersistenceRepository.save(UserPersistenceAssembler.toPersistenceFromDomain(user, role));
         return UserPersistenceAssembler.toDomainFromPersistence(saved);
     }
+
+    @Override
+    public void deleteById(Long id) {
+        userPersistenceRepository.deleteById(id);
+    }
 }

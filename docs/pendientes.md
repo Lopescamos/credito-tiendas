@@ -32,9 +32,8 @@ nunca solo uno de los dos.
   - `PUT /api/v1/users/{userId}` — editar nombre/apellido (no email, password ni rol).
   - `PATCH /api/v1/users/{userId}/status` — activar/desactivar (soft-delete: bloquea login vía
     `UserDetailsImpl` y los permisos de `IamContextFacadeImpl`, no borra nada).
-  - **No existe `DELETE /api/v1/users/{userId}`** (eliminación real/hard-delete de un usuario) —
-    si se quiere, hay que decidir primero qué pasa con sus tiendas/perfiles de crédito/ventas
-    asociadas antes de construirlo.
+  - `DELETE /api/v1/users/{userId}` — eliminación real/hard-delete, `SYSTEM_ADMIN` únicamente.
+    Ver "Resueltas" abajo.
 - **Credenciales de demo fijas en código** (`DemoDataApplicationReadyEventHandler`). Ampliado de
   nuevo tras feedback de que el volumen se veía pobre en el frontend: ahora siembra 10 tiendas,
   4 store admins (con 2-3 tiendas cada uno, sin cambios) y **40 clientes** (4 por tienda), todos
@@ -138,6 +137,22 @@ nunca solo uno de los dos.
 Ninguna por ahora.
 
 ## Resueltas
+
+- **`DELETE /api/v1/users/{userId}` (hard-delete real de un usuario).** Decisión de producto:
+  bloquear con 409 si tiene datos asociados, nunca eliminación en cascada. `SYSTEM_ADMIN`
+  únicamente (`@PreAuthorize("hasRole('SYSTEM_ADMIN')")`); no se puede borrar al propio sistema
+  admin ni a un usuario con tiendas asignadas (`user.getActiveStoreIds()`) o con perfiles de
+  crédito (`ExternalCreditService.hasCreditProfiles`, nueva dirección de ACL **IAM → Credit
+  Management** — se agrega `hasCreditProfilesForUser(Long userId)` a
+  `CreditManagementContextFacade`). `UserRepository.deleteById` hace el borrado físico en
+  `UserCommandServiceImpl.handle(DeleteUserCommand)` solo si ambas guardas pasan. Al crear el
+  ACL wrapper (`iam/application/internal/outboundservices/acl/ExternalCreditService`) con
+  `@Service` sin nombre, Spring Boot tiró `ConflictingBeanDefinitionException` contra el
+  `ExternalCreditService` de Billing (mismo simple class name, ambos `@Service` por defecto se
+  llaman `externalCreditService`) — ya existía el mismo choque resuelto antes para Store
+  Management (`@Service("storeManagementExternalCreditService")`); se aplicó el mismo patrón acá
+  con `@Service("iamExternalCreditService")`. Rama `feat/iam-hard-delete-user`, suite completa en
+  verde. Ver detalle en `docs/estado-iam.md`.
 
 - **`GET /api/v1/account-statements/{id}` ya no acepta cualquier usuario autenticado.** Tenía
   `@PreAuthorize("isAuthenticated()")` sin verificar dueño del perfil a nivel de autorización —

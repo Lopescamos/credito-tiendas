@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.UserCommandService;
 import pe.edu.upc.center.creditotiendas.iam.application.queryservices.UserQueryService;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.aggregates.User;
+import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.DeleteUserCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.UnassignUserFromStoreCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.queries.GetAllUsersQuery;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.queries.GetUserByEmailQuery;
@@ -119,5 +120,13 @@ public class UsersController {
         var command = new UnassignUserFromStoreCommand(userId, storeId);
         return ResponseEntityAssembler.toResponseEntityFromResult(
                 userCommandService.handle(command), UserResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
+    }
+
+    @DeleteMapping("/{userId}")
+    @Operation(summary = "Permanently delete a user; rejected (409) if it still has store assignments or credit profiles")
+    public ResponseEntity<?> deleteUser(@PathVariable Long userId) {
+        var command = new DeleteUserCommand(userId);
+        return ResponseEntityAssembler.toResponseEntityFromResult(
+                userCommandService.handle(command), id -> null, HttpStatus.NO_CONTENT);
     }
 }
