@@ -22,4 +22,8 @@ public class ExternalStoreService {
     public boolean isStoreActive(Long storeId) {
         return storeManagementContextFacade.isStoreActive(storeId);
     }
+
+    public String fetchStoreTradeNameById(Long storeId) {
+        return storeManagementContextFacade.fetchStoreTradeNameById(storeId);
+    }
 }

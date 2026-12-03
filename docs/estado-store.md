@@ -105,7 +105,9 @@ tienda y 2 productos. Corre después de los seeders de roles/monedas (`@Order(1)
 
 ## ACL para otros BCs
 `StoreManagementContextFacade` → `existsStoreById`, `isStoreActive`, `existsCurrencyById`,
-`fetchAvailableProductCreditPrice` (esta última para Credit).
+`fetchAvailableProductCreditPrice` (esta última para Credit), `fetchStoreTradeNameById` (para
+IAM, vía `ExternalStoreService` — resuelve el `tradeName` en `sign-in` y
+`GET /users/me`; ver `docs/estado-iam.md`).
 
 ## Verificación
 A mano con curl (RUC duplicado/inválido, tienda inexistente/desactivada al vincular, 403 entre

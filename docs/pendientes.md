@@ -254,6 +254,19 @@ Ninguna por ahora.
   migración V2 (`FK_PRODUCTS_STORE`, `FK_USER_STORES_STORE`) los rechazaba — se corrigió
   persistiendo una `Store` real primero y usando su id generado.
 
+- **`sign-in` y `GET /users/me` ya devuelven el nombre de tienda, no solo el id.** Pedido del
+  equipo de frontend (un `STORE_ADMIN` no podía mostrar el nombre de su tienda en el selector del
+  topbar, solo veía `Tienda #7`). `AuthenticatedUserResource`/`UserResource` cambian
+  `storeIds: [Long]` → `stores: [{ id, tradeName }]`; el `tradeName` se resuelve cruzando a Store
+  Management con `ExternalStoreService` (ACL de IAM que ya existía para US-13, se le agregó
+  `fetchStoreTradeNameById`) → `StoreManagementContextFacade.fetchStoreTradeNameById` (nuevo en
+  el facade). Afecta también `GET /users`, `GET /users/{id}` y las respuestas de `POST /users`,
+  `PUT /users/{id}`, `PATCH /users/{id}/status`, `POST`/`DELETE /users/{id}/stores[/{storeId}]`,
+  que comparten `UserResource`. 212/212 tests en verde. Rama
+  `feature/store-trade-name-in-user-stores`, mergeada (`--no-ff`) a `develop`. Desbloquea el
+  pendiente #9 del lado del frontend (guardar el nombre en `auth.store.ts` y pintarlo en el
+  topbar).
+
 ## Siguiente
 
 Los 5 bounded contexts del enunciado están construidos, y la infraestructura de deploy

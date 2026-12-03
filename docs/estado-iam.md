@@ -13,7 +13,9 @@ strategy genera los nombres de tabla. Migración: `V1__create_iam_tables.sql`.
 - `Role` es catálogo sembrado, sin API de escritura.
 
 ## Endpoints
-- `POST /api/v1/authentication/sign-in` — público, devuelve JWT + datos del usuario + `storeIds`
+- `POST /api/v1/authentication/sign-in` — público, devuelve JWT + datos del usuario + `stores:
+  [{ id, tradeName }]` (resuelto cruzando a Store Management vía `ExternalStoreService`,
+  no viene en el agregado `User`)
 - `POST /api/v1/users` — `SYSTEM_ADMIN` (cualquier rol asignable) o `STORE_ADMIN` (solo rol
   `CLIENT`, registro presencial del cliente, US-04). Ver `IamAuthorization.canCreateUserWithRole`.
 - `GET|PUT /api/v1/users/{id}`, `PATCH /api/v1/users/{id}/status`,
@@ -24,9 +26,16 @@ strategy genera los nombres de tabla. Migración: `V1__create_iam_tables.sql`.
   de producto: bloquear, nunca cascada); 422 si es el propio sistema admin.
 - `GET /api/v1/users/me` — cualquier usuario autenticado
 - `GET /api/v1/roles` — solo `SYSTEM_ADMIN`
-- **El frontend del System Admin aún no pinta `storeIds` ni ofrece asignar/quitar tienda a un
+- **El frontend del System Admin aún no pinta `stores` ni ofrece asignar/quitar tienda a un
   `STORE_ADMIN` ya creado**, aunque los endpoints (`POST`/`DELETE .../stores[/{storeId}]`) ya
   funcionan — confirmado contra el seed de demo. Gap de UI, no de API. Ver `docs/pendientes.md`.
+- `UserResource`/`AuthenticatedUserResource` exponen `stores: [{ id, tradeName }]` en vez del
+  `storeIds: [Long]` plano anterior. `User` (dominio IAM) sigue sin conocer el nombre de tienda
+  — sigue guardando solo ids, correcto para un bounded context que no es dueño de esa data — el
+  `tradeName` se resuelve en `interfaces/rest` (`AuthenticationController`/`UsersController`,
+  método privado `toResource`) llamando a `ExternalStoreService` (ACL de IAM a Store Management
+  que ya existía para US-13; se le agregó el método `fetchStoreTradeNameById`), que a su vez
+  llama al `StoreManagementContextFacade` que ese BC ya expone.
 
 ## Reglas de negocio
 Email único (normalizado a minúsculas); por API solo se crean `STORE_ADMIN`/`CLIENT`; el
