@@ -134,7 +134,7 @@ perfiles de crédito; 409 si tiene cualquiera de los dos (se bloquea, nunca se b
   currencyId, creditLimit, maxTermDays (1-3600), cutoffDay (1-28), paymentDay (1-28) }
 ```
 **Request** `UpdateCreditProfileStatusResource`: `{ active: boolean }`
-**Response** `CreditProfileResource`: `{ id, userId, clientFullName, clientEmail, storeId, interestRate, rateType, capitalizationPeriod, lateInterestRate, lateInterestRateType, currencyId, creditLimit, availableCredit, maxTermDays, cutoffDay, paymentDay, active }`
+**Response** `CreditProfileResource`: `{ id, userId, clientFullName, clientEmail, storeId, storeName, interestRate, rateType, capitalizationPeriod, lateInterestRate, lateInterestRateType, currencyId, creditLimit, availableCredit, maxTermDays, cutoffDay, paymentDay, active }`
 **Response** `PurchaseRequestEligibilityResource`: `{ eligible: boolean, failures: [string] }`
 
 ### Ventas a crédito
@@ -230,5 +230,8 @@ Sin escritura por API a propósito: solo lo llena el aspecto de auditoría inter
 - **`sign-in` y `GET /users/me` devuelven `stores: [{ id, tradeName }]` en vez de `storeIds`**
   (antes solo el id numérico). IAM resuelve el `tradeName` llamando a Store Management vía
   `ExternalStoreService` → `StoreManagementContextFacade.fetchStoreTradeNameById`.
+- **`CreditProfileResource` ahora trae `storeName` junto a `storeId`** (pedido de la app móvil
+  del cliente, que solo mostraba "Tienda 117"). Credit Management tiene su propio
+  `ExternalStoreService` (bean `creditManagementExternalStoreService`) con el mismo método.
 
 Ver `docs/pendientes.md` para el detalle y contexto de cada uno de estos puntos.

@@ -12,6 +12,7 @@ public record CreditProfileResource(
         String clientFullName,
         String clientEmail,
         Long storeId,
+        String storeName,
         BigDecimal interestRate,
         String rateType,
         String capitalizationPeriod,

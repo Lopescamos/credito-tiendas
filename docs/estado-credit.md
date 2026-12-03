@@ -88,7 +88,10 @@ estados localmente, así no hace falta consultar a Billing (evita el ciclo Credi
 
 `CreditProfileResource` incluye además `clientFullName`/`clientEmail` del dueño del perfil,
 resueltos vía ACL hacia IAM (`fetchUserFullNameById`/`fetchUserEmailById` en
-`ExternalIamService`), para que el frontend no tenga que pedirlos aparte.
+`ExternalIamService`), y `storeName` resuelto vía ACL hacia Store Management
+(`fetchStoreTradeNameById` en `ExternalStoreService`), para que el frontend no tenga que
+pedirlos aparte. Pedido por la app móvil del cliente, que solo mostraba el `storeId` numérico
+("Tienda 117") en vez del nombre comercial.
 
 ## Aislamiento multi-tenant
 El bean `creditAuthorization` (`canManageStore`, `canManageProfile`, `ownsProfile`,
