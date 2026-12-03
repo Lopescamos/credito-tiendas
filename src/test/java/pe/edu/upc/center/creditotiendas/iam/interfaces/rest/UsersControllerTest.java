@@ -12,6 +12,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.UserCommandService;
+import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalStoreService;
 import pe.edu.upc.center.creditotiendas.iam.application.queryservices.UserQueryService;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.aggregates.User;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.valueobjects.EmailAddress;
@@ -50,6 +51,7 @@ class UsersControllerTest {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private UserCommandService userCommandService;
     @MockitoBean private UserQueryService userQueryService;
+    @MockitoBean private ExternalStoreService externalStoreService;
 
     @Test
     @WithMockUser(roles = "SYSTEM_ADMIN")

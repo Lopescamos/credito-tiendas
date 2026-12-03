@@ -43,7 +43,7 @@ los 5 bounded contexts: IAM, Store Management, Credit Management, Billing y Audi
 | `POST /api/v1/authentication/sign-in` | público | Login, devuelve JWT |
 
 **Request** (`SignInResource`): `{ email: string, password: string }`
-**Response** (`AuthenticatedUserResource`): `{ id, email, firstName, lastName, role, storeIds: [Long], token }`
+**Response** (`AuthenticatedUserResource`): `{ id, email, firstName, lastName, role, stores: [{ id, tradeName }], token }`
 
 ### Usuarios
 | Método y ruta | Quién | Propósito |
@@ -62,7 +62,7 @@ los 5 bounded contexts: IAM, Store Management, Credit Management, Billing y Audi
 **Request** `UpdateUserResource`: `{ firstName, lastName }`
 **Request** `UpdateUserStatusResource`: `{ active: boolean }`
 **Request** `AssignUserToStoreResource`: `{ storeId: Long }`
-**Response** `UserResource`: `{ id, email, firstName, lastName, role, active, storeIds: [Long] }`
+**Response** `UserResource`: `{ id, email, firstName, lastName, role, active, stores: [{ id, tradeName }] }`
 
 `DELETE /api/v1/users/{userId}` devuelve 204 si el usuario no tiene tiendas asignadas ni
 perfiles de crédito; 409 si tiene cualquiera de los dos (se bloquea, nunca se borra en cascada);
@@ -223,9 +223,12 @@ Sin escritura por API a propósito: solo lo llena el aspecto de auditoría inter
   (`POST /api/v1/admin/billing/jobs/account-statements` y `/overdue-sweep`). No se generan al
   registrar una venta ni un pago — son resultado de un job (automático a medianoche en prod, o
   disparado a mano con estos dos endpoints).
-- **`GET /api/v1/users` y `GET /api/v1/users/{userId}` ya devuelven `storeIds: [Long]`**, pero el
-  frontend de System Admin todavía no lo pinta, y tampoco ofrece UI para
+- **`GET /api/v1/users` y `GET /api/v1/users/{userId}` ya devuelven `stores: [{ id, tradeName }]`**,
+  pero el frontend de System Admin todavía no lo pinta, y tampoco ofrece UI para
   `POST`/`DELETE /api/v1/users/{userId}/stores[/{storeId}]` (asignar/quitar tienda a un admin ya
   creado) — los endpoints ya funcionan, falta solo la pantalla.
+- **`sign-in` y `GET /users/me` devuelven `stores: [{ id, tradeName }]` en vez de `storeIds`**
+  (antes solo el id numérico). IAM resuelve el `tradeName` llamando a Store Management vía
+  `ExternalStoreService` → `StoreManagementContextFacade.fetchStoreTradeNameById`.
 
 Ver `docs/pendientes.md` para el detalle y contexto de cada uno de estos puntos.

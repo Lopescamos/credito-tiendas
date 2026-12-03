@@ -12,5 +12,5 @@ public record UserResource(
         String lastName,
         String role,
         boolean active,
-        List<Long> storeIds) {
+        List<StoreSummaryResource> stores) {
 }

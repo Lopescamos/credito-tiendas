@@ -10,8 +10,12 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import pe.edu.upc.center.creditotiendas.iam.application.commandservices.AuthenticatedUser;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.UserCommandService;
+import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalStoreService;
+import pe.edu.upc.center.creditotiendas.iam.interfaces.rest.resources.AuthenticatedUserResource;
 import pe.edu.upc.center.creditotiendas.iam.interfaces.rest.resources.SignInResource;
+import pe.edu.upc.center.creditotiendas.iam.interfaces.rest.resources.StoreSummaryResource;
 import pe.edu.upc.center.creditotiendas.iam.interfaces.rest.transform.AuthenticatedUserResourceFromEntityAssembler;
 import pe.edu.upc.center.creditotiendas.iam.interfaces.rest.transform.SignInCommandFromResourceAssembler;
 import pe.edu.upc.center.creditotiendas.shared.interfaces.rest.transform.ResponseEntityAssembler;
@@ -28,9 +32,12 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
 public class AuthenticationController {
 
     private final UserCommandService userCommandService;
+    private final ExternalStoreService externalStoreService;
 
-    public AuthenticationController(UserCommandService userCommandService) {
+    public AuthenticationController(UserCommandService userCommandService,
+                                     ExternalStoreService externalStoreService) {
         this.userCommandService = userCommandService;
+        this.externalStoreService = externalStoreService;
     }
 
     @PostMapping("/sign-in")
@@ -39,7 +46,13 @@ public class AuthenticationController {
     public ResponseEntity<?> signIn(@Valid @RequestBody SignInResource resource) {
         var command = SignInCommandFromResourceAssembler.toCommandFromResource(resource);
         var result = userCommandService.handle(command);
-        return ResponseEntityAssembler.toResponseEntityFromResult(
-                result, AuthenticatedUserResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
+        return ResponseEntityAssembler.toResponseEntityFromResult(result, this::toResource, HttpStatus.OK);
+    }
+
+    private AuthenticatedUserResource toResource(AuthenticatedUser authenticatedUser) {
+        var stores = authenticatedUser.user().getActiveStoreIds().stream()
+                .map(storeId -> new StoreSummaryResource(storeId, externalStoreService.fetchStoreTradeNameById(storeId)))
+                .toList();
+        return AuthenticatedUserResourceFromEntityAssembler.toResourceFromEntity(authenticatedUser, stores);
     }
 }

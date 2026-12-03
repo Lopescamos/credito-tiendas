@@ -20,6 +20,11 @@ public interface StoreManagementContextFacade {
     boolean existsCurrencyById(Long currencyId);
 
     /**
+     * @return the store's trade name ({@code tradeName}), or {@code ""} if the store does not exist
+     */
+    String fetchStoreTradeNameById(Long storeId);
+
+    /**
      * Credit price of a catalog item that can be sold right now in the given store.
      *
      * @return the credit price, or {@link BigDecimal#ZERO} if the product does not exist, belongs to
