@@ -18,6 +18,12 @@ public interface CreditManagementContextFacade {
     boolean hasActiveProfile(Long userId, Long storeId);
 
     /**
+     * @return whether the user has any credit profile at all, active or not, in any store (used by
+     *         IAM to block a hard-delete that would otherwise orphan the profile's sales/history)
+     */
+    boolean hasCreditProfilesForUser(Long userId);
+
+    /**
      * @return ids of every active credit profile whose cut-off day equals {@code cutoffDay} (used by Billing's
      *         scheduler to generate monthly statements)
      */

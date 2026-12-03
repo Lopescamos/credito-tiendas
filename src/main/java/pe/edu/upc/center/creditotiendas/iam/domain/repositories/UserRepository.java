@@ -17,4 +17,5 @@ public interface UserRepository {
     boolean existsByEmail(EmailAddress email);
     boolean existsByRole(Roles role);
     User save(User user);
+    void deleteById(Long id);
 }

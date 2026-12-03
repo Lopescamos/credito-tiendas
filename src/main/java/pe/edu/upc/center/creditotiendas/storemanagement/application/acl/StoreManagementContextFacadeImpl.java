@@ -47,6 +47,13 @@ public class StoreManagementContextFacadeImpl implements StoreManagementContextF
     }
 
     @Override
+    public String fetchStoreTradeNameById(Long storeId) {
+        return storeQueryService.handle(new GetStoreByIdQuery(storeId))
+                .map(Store::getTradeName)
+                .orElse("");
+    }
+
+    @Override
     public BigDecimal fetchAvailableProductCreditPrice(Long productId, Long storeId) {
         return productQueryService.handle(new GetProductByIdQuery(productId))
                 .filter(product -> Objects.equals(product.getStoreId(), storeId) && product.isActive())

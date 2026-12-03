@@ -12,6 +12,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.UserCommandService;
+import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalStoreService;
 import pe.edu.upc.center.creditotiendas.iam.application.queryservices.UserQueryService;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.aggregates.User;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.valueobjects.EmailAddress;
@@ -26,6 +27,7 @@ import java.util.Optional;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -49,6 +51,7 @@ class UsersControllerTest {
     @Autowired private MockMvc mockMvc;
     @MockitoBean private UserCommandService userCommandService;
     @MockitoBean private UserQueryService userQueryService;
+    @MockitoBean private ExternalStoreService externalStoreService;
 
     @Test
     @WithMockUser(roles = "SYSTEM_ADMIN")
@@ -155,6 +158,42 @@ class UsersControllerTest {
                                 """))
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("BUSINESS_RULE_VIOLATION"));
+    }
+
+    @Test
+    @WithMockUser(roles = "SYSTEM_ADMIN")
+    void systemAdminCanDeleteAUserWithNothingLinkedToIt() throws Exception {
+        given(userCommandService.handle(any(pe.edu.upc.center.creditotiendas.iam.domain.model.commands.DeleteUserCommand.class)))
+                .willReturn(Result.success(9L));
+
+        mockMvc.perform(delete("/api/v1/users/9").with(csrf()))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    @WithMockUser(roles = "SYSTEM_ADMIN")
+    void deleteMapsConflictFailureTo409() throws Exception {
+        given(userCommandService.handle(any(pe.edu.upc.center.creditotiendas.iam.domain.model.commands.DeleteUserCommand.class)))
+                .willReturn(Result.failure(ApplicationError.conflict(
+                        "User", "User 9 still has store assignments and cannot be deleted")));
+
+        mockMvc.perform(delete("/api/v1/users/9").with(csrf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("USER_CONFLICT"));
+    }
+
+    @Test
+    @WithMockUser(roles = "STORE_ADMIN")
+    void storeAdminCannotDeleteAUser() throws Exception {
+        mockMvc.perform(delete("/api/v1/users/9").with(csrf()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithAnonymousUser
+    void anonymousCannotDeleteAUser() throws Exception {
+        mockMvc.perform(delete("/api/v1/users/9").with(csrf()))
+                .andExpect(status().isUnauthorized());
     }
 
     private static String createUserJson(String role) {

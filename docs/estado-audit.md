@@ -1,6 +1,7 @@
 # Estado — Audit
 
-Terminado en la rama `feature/audit` (sin mergear ni pushear todavía, ver `pendientes.md`).
+Terminado. Commiteado en `feature/audit` (5 commits agrupados por capa), mergeado y publicado
+en `develop`. Cierra los 5 bounded contexts del enunciado (US-16).
 
 ## Tabla (V5)
 `operation_logs` (Log_Operacion, US-16). Migración: `V5__create_audit_tables.sql`.

@@ -36,6 +36,11 @@ public class CreditManagementContextFacadeImpl implements CreditManagementContex
     }
 
     @Override
+    public boolean hasCreditProfilesForUser(Long userId) {
+        return !creditProfileRepository.findAllByUserId(userId).isEmpty();
+    }
+
+    @Override
     public List<Long> fetchActiveProfileIdsByCutoffDay(int cutoffDay) {
         return creditProfileRepository.findAllActiveByCutoffDay(cutoffDay).stream()
                 .map(CreditProfile::getId)

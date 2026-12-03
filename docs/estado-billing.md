@@ -54,6 +54,14 @@ fórmula financiera.
     "Endpoints").
 - **`ExternalCreditService`** — ACL hacia Credit Management: `fetchProfile`,
   `fetchActiveProfileIdsByCutoffDay`, `markCreditSaleAsOverdue/PaidOnTime/PaidLate`.
+- **`BillingAuthorization`** (`billing/infrastructure/security/`, bean `billingAuthorization`) —
+  autoriza `GET /account-statements/{id}` (reachable por su propio id, sin el perfil en la URL):
+  resuelve el `creditProfileId` del estado de cuenta y delega la regla de dueño/Admin Tienda en
+  `CreditAuthorization.canAccessProfile` (mismo bean que ya referencian directamente
+  `PaymentsController`/`InstallmentsController`). Antes este endpoint solo exigía
+  `isAuthenticated()`, sin verificar dueño a nivel de `@PreAuthorize` — cualquier usuario
+  autenticado podía leer el estado de cuenta de cualquier perfil adivinando el id. Corregido;
+  ver "Tests propios".
 
 ## Endpoints
 
@@ -65,7 +73,7 @@ fórmula financiera.
 | `POST /api/v1/credit-profiles/{id}/payments` | dueño o Admin Tienda | US-05 / US-10 (registrar pago) |
 | `GET /api/v1/credit-profiles/{id}/payments` | dueño o Admin Tienda | histórico |
 | `GET /api/v1/credit-profiles/{id}/account-statements` | dueño o Admin Tienda | US-06 (lista) |
-| `GET /api/v1/account-statements/{id}` | autenticado | US-06 (detalle) |
+| `GET /api/v1/account-statements/{id}` | dueño o Admin Tienda del perfil | US-06 (detalle) |
 | `POST /api/v1/admin/billing/jobs/overdue-sweep?asOf=` | `SYSTEM_ADMIN` | disparo manual del barrido de vencidas (tests/demo) |
 | `POST /api/v1/admin/billing/jobs/account-statements?asOf=` | `SYSTEM_ADMIN` | disparo manual de la generación de estados de cuenta (tests/demo) |
 
@@ -125,10 +133,20 @@ aceptada como el mismo patrón de ciclo de ACL que IAM ↔ Store.
   el SpEL `@creditAuthorization.*` resuelva la bean, y `.with(csrf())` en los POST porque el
   filter chain por defecto del slice trae CSRF activo. Cubren happy path, 422 business-rule
   via `GlobalExceptionHandler`, 400 por body inválido, 401 anónimo y 403 sin acceso.
+  `AccountStatementsControllerTest` agrega `@MockitoBean(name = "billingAuthorization")`: 200
+  dueño/Admin Tienda, 403 perfil ajeno, 404 solo si el estado de cuenta desaparece después de
+  pasar la autorización (ya no por simplemente no existir — antes esos dos casos se confundían).
 - `BillingJobsCommandServiceImplTest` — Mockito de los dos jobs: delegación y conteo correcto,
   catch de excepciones en el sweep, y generado/skipped/failed en el batch de estados de cuenta.
 - `AdminBillingJobsControllerTest` — `@WebMvcTest` del endpoint admin: `SYSTEM_ADMIN` → 200,
   `STORE_ADMIN` → 403, anónimo → 401.
+
+## Consumido por el seed de demo
+`DemoDataApplicationReadyEventHandler` (`shared/application/internal/eventhandlers/`) inyecta
+`BillingJobsCommandService` y, al final del seed, llama `runOverdueSweep` y
+`runAccountStatementGeneration` directamente (mismo servicio que `AdminBillingJobsController`),
+para que `late_fees` y `account_statements` no queden vacíos en la demo — antes solo se
+generaban por el scheduler real o a mano. Detalle en `pendientes.md`.
 
 ## Pendiente de este BC
 Ver `pendientes.md` para el detalle completo (fórmula de "purchases" aproximada, Credit no

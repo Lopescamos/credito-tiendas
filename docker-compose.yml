@@ -40,6 +40,9 @@ services:
       REDIS_PORT: 6379
       REDIS_PASSWORD: ""
       REDIS_SSL_ENABLED: "false"
+      # Siembra datos de demo (tienda, admin de tienda, cliente, perfil de crédito) en cada
+      # arranque, para no tener que crear una tienda a mano para probar. Solo en este compose.
+      DEMO_SEED_ENABLED: "true"
     ports:
       - "8080:8080"
 

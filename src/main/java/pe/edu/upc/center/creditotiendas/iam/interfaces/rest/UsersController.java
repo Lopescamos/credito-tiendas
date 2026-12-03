@@ -9,8 +9,10 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.UserCommandService;
+import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalStoreService;
 import pe.edu.upc.center.creditotiendas.iam.application.queryservices.UserQueryService;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.aggregates.User;
+import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.DeleteUserCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.UnassignUserFromStoreCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.queries.GetAllUsersQuery;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.queries.GetUserByEmailQuery;
@@ -39,10 +41,20 @@ public class UsersController {
 
     private final UserCommandService userCommandService;
     private final UserQueryService userQueryService;
+    private final ExternalStoreService externalStoreService;
 
-    public UsersController(UserCommandService userCommandService, UserQueryService userQueryService) {
+    public UsersController(UserCommandService userCommandService, UserQueryService userQueryService,
+                            ExternalStoreService externalStoreService) {
         this.userCommandService = userCommandService;
         this.userQueryService = userQueryService;
+        this.externalStoreService = externalStoreService;
+    }
+
+    private UserResource toResource(User user) {
+        var stores = user.getActiveStoreIds().stream()
+                .map(storeId -> new StoreSummaryResource(storeId, externalStoreService.fetchStoreTradeNameById(storeId)))
+                .toList();
+        return UserResourceFromEntityAssembler.toResourceFromEntity(user, stores);
     }
 
     @PostMapping
@@ -56,14 +68,14 @@ public class UsersController {
                         .<Result<User, ApplicationError>>map(Result::success)
                         .orElseGet(() -> Result.failure(ApplicationError.notFound("User", userId.toString()))));
         return ResponseEntityAssembler.toResponseEntityFromResult(
-                result, UserResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.CREATED);
+                result, this::toResource, HttpStatus.CREATED);
     }
 
     @GetMapping
     @Operation(summary = "Get all users")
     public ResponseEntity<List<UserResource>> getAllUsers() {
         var users = userQueryService.handle(new GetAllUsersQuery()).stream()
-                .map(UserResourceFromEntityAssembler::toResourceFromEntity)
+                .map(this::toResource)
                 .toList();
         return ResponseEntity.ok(users);
     }
@@ -73,7 +85,7 @@ public class UsersController {
     @Operation(summary = "Get the authenticated user")
     public ResponseEntity<UserResource> getCurrentUser(Authentication authentication) {
         return userQueryService.handle(new GetUserByEmailQuery(new EmailAddress(authentication.getName())))
-                .map(UserResourceFromEntityAssembler::toResourceFromEntity)
+                .map(this::toResource)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -82,7 +94,7 @@ public class UsersController {
     @Operation(summary = "Get user by ID")
     public ResponseEntity<UserResource> getUserById(@PathVariable Long userId) {
         return userQueryService.handle(new GetUserByIdQuery(userId))
-                .map(UserResourceFromEntityAssembler::toResourceFromEntity)
+                .map(this::toResource)
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.notFound().build());
     }
@@ -92,7 +104,7 @@ public class UsersController {
     public ResponseEntity<?> updateUser(@PathVariable Long userId, @Valid @RequestBody UpdateUserResource resource) {
         var command = UpdateUserCommandFromResourceAssembler.toCommandFromResource(userId, resource);
         return ResponseEntityAssembler.toResponseEntityFromResult(
-                userCommandService.handle(command), UserResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
+                userCommandService.handle(command), this::toResource, HttpStatus.OK);
     }
 
     @PatchMapping("/{userId}/status")
@@ -101,7 +113,7 @@ public class UsersController {
                                               @Valid @RequestBody UpdateUserStatusResource resource) {
         var command = UpdateUserStatusCommandFromResourceAssembler.toCommandFromResource(userId, resource);
         return ResponseEntityAssembler.toResponseEntityFromResult(
-                userCommandService.handle(command), UserResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
+                userCommandService.handle(command), this::toResource, HttpStatus.OK);
     }
 
     @PostMapping("/{userId}/stores")
@@ -110,7 +122,7 @@ public class UsersController {
                                                @Valid @RequestBody AssignUserToStoreResource resource) {
         var command = AssignUserToStoreCommandFromResourceAssembler.toCommandFromResource(userId, resource);
         return ResponseEntityAssembler.toResponseEntityFromResult(
-                userCommandService.handle(command), UserResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.CREATED);
+                userCommandService.handle(command), this::toResource, HttpStatus.CREATED);
     }
 
     @DeleteMapping("/{userId}/stores/{storeId}")
@@ -118,6 +130,14 @@ public class UsersController {
     public ResponseEntity<?> unassignUserFromStore(@PathVariable Long userId, @PathVariable Long storeId) {
         var command = new UnassignUserFromStoreCommand(userId, storeId);
         return ResponseEntityAssembler.toResponseEntityFromResult(
-                userCommandService.handle(command), UserResourceFromEntityAssembler::toResourceFromEntity, HttpStatus.OK);
+                userCommandService.handle(command), this::toResource, HttpStatus.OK);
+    }
+
+    @DeleteMapping("/{userId}")
+    @Operation(summary = "Permanently delete a user; rejected (409) if it still has store assignments or credit profiles")
+    public ResponseEntity<?> deleteUser(@PathVariable Long userId) {
+        var command = new DeleteUserCommand(userId);
+        return ResponseEntityAssembler.toResponseEntityFromResult(
+                userCommandService.handle(command), id -> null, HttpStatus.NO_CONTENT);
     }
 }

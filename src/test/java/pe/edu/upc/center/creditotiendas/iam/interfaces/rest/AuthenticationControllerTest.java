@@ -11,6 +11,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.AuthenticatedUser;
 import pe.edu.upc.center.creditotiendas.iam.application.commandservices.UserCommandService;
+import pe.edu.upc.center.creditotiendas.iam.application.internal.outboundservices.acl.ExternalStoreService;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.aggregates.User;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.commands.SignInCommand;
 import pe.edu.upc.center.creditotiendas.iam.domain.model.valueobjects.EmailAddress;
@@ -37,6 +38,7 @@ class AuthenticationControllerTest {
 
     @Autowired private MockMvc mockMvc;
     @MockitoBean private UserCommandService userCommandService;
+    @MockitoBean private ExternalStoreService externalStoreService;
 
     @Test
     @WithAnonymousUser
@@ -45,6 +47,7 @@ class AuthenticationControllerTest {
         user.setId(42L);
         user.assignToStore(10L);
         given(userCommandService.handle(any(SignInCommand.class))).willReturn(Result.success(new AuthenticatedUser(user, "jwt-token")));
+        given(externalStoreService.fetchStoreTradeNameById(10L)).willReturn("Minimarket La Esquina");
 
         mockMvc.perform(post("/api/v1/authentication/sign-in")
                         .with(csrf())
@@ -56,7 +59,8 @@ class AuthenticationControllerTest {
                 .andExpect(jsonPath("$.id").value(42))
                 .andExpect(jsonPath("$.email").value("ana@test.local"))
                 .andExpect(jsonPath("$.role").value("STORE_ADMIN"))
-                .andExpect(jsonPath("$.storeIds[0]").value(10))
+                .andExpect(jsonPath("$.stores[0].id").value(10))
+                .andExpect(jsonPath("$.stores[0].tradeName").value("Minimarket La Esquina"))
                 .andExpect(jsonPath("$.token").value("jwt-token"));
     }
 

@@ -7,6 +7,79 @@ nunca solo uno de los dos.
 
 ## Pendientes activos
 
+- **"Pagos" reportado sin valores/filtro funcionando pese a tener datos reales** — hay 40 filas
+  reales en la base (los pagos de activación que crea el seed). Si la pantalla de Pagos no
+  muestra nada pese a eso, es un problema de frontend (fetch al endpoint incorrecto, filtro mal
+  armado, o similar) y no de falta de datos — pendiente de diagnosticar con el equipo de
+  frontend, ya que el backend no es responsable aquí.
+- **Confirmado: editar/desactivar SÍ existe en todas las pantallas de admin de tienda** (no falta
+  ningún endpoint ahí, patrón consistente "nunca hard-delete, siempre `.../status`" en todo el
+  backend): perfiles de crédito (`PUT /api/v1/credit-profiles/{id}` +
+  `PATCH .../status`), productos (`PUT /api/v1/products/{id}` + `PATCH .../status`), tiendas
+  (`PUT /api/v1/stores/{id}` + `PATCH .../status`). Si en el frontend de admin de tienda falta el
+  botón en alguna de estas tres pantallas, es un hueco de UI, no de API.
+- **Gestión de admins de tienda desde el panel de System Admin: falta UI, el backend ya existe.**
+  El super admin no tiene en el frontend dónde asignar/quitar tiendas a un `STORE_ADMIN` ya
+  creado, ni dónde ver a qué tienda(s) pertenece. Endpoints ya construidos y funcionando (los usa
+  el propio seed de demo):
+  - `POST /api/v1/users` — crear admin de tienda o cliente (`role`: `STORE_ADMIN`/`CLIENT`).
+  - `POST /api/v1/users/{userId}/stores` — asignar una tienda a un admin (`{ "storeId": N }`,
+    repetir por cada tienda).
+  - `DELETE /api/v1/users/{userId}/stores/{storeId}` — quitarle una tienda.
+  - `GET /api/v1/users/{userId}` y `GET /api/v1/users` — ya devuelven `storeIds: [Long]` en
+    `UserResource`, el dato para mapear "admin → sus tiendas" ya está expuesto, solo falta
+    pintarlo.
+  - `PUT /api/v1/users/{userId}` — editar nombre/apellido (no email, password ni rol).
+  - `PATCH /api/v1/users/{userId}/status` — activar/desactivar (soft-delete: bloquea login vía
+    `UserDetailsImpl` y los permisos de `IamContextFacadeImpl`, no borra nada).
+  - `DELETE /api/v1/users/{userId}` — eliminación real/hard-delete, `SYSTEM_ADMIN` únicamente.
+    Ver "Resueltas" abajo.
+- **Credenciales de demo fijas en código** (`DemoDataApplicationReadyEventHandler`). Ampliado de
+  nuevo tras feedback de que el volumen se veía pobre en el frontend: ahora siembra 10 tiendas,
+  4 store admins (con 2-3 tiendas cada uno, sin cambios) y **40 clientes** (4 por tienda), todos
+  con contraseña `Demo1234`. Cada cliente tiene como mínimo 3 operaciones de crédito reales
+  (ventas y/o solicitudes), cicladas en 4 patrones: uso bajo (venta al contado + solicitud
+  pendiente + solicitud aprobada), uso medio (venta en 3 cuotas + solicitud pendiente +
+  solicitud rechazada), mezcla de solicitudes (aprobada + rechazada + venta directa) y **al
+  límite de crédito** (dos ventas que suman ~S/490 de S/500 + una solicitud pendiente pequeña) —
+  1 de cada 4 clientes (10 de 40) queda genuinamente al límite. Se corrigió además un bug real:
+  la primera versión intentaba una venta de S/504 contra un límite de S/500, que el dominio
+  rechaza (`CreditProfile.saleRejectionReason`) — como el código no revisaba el `Result` de esa
+  llamada, la venta nunca se creó y el cliente "al límite" aparecía con el crédito intacto en el
+  frontend. Ahora **todas** las llamadas a `creditSaleCommandService`/
+  `creditPurchaseRequestCommandService` en el seed revisan su `Result` y loguean un `log.warn`
+  si fallan, para que un rechazo silencioso nunca vuelva a pasar desapercibido. Esa misma
+  revisión destapó un segundo bug: una `CreditPurchaseRequest` remota (US-08) exige que el
+  perfil ya tenga al menos una venta `PAID_ON_TIME`
+  (`PurchaseRequestEligibilityPolicy.NO_SALE_PAID_ON_TIME`), regla que ningún cliente demo
+  cumplía (nadie tenía pagos), así que toda solicitud fallaba en silencio — es la causa real de
+  que casi no se vieran pedidos en el frontend. Ahora cada perfil arranca con una venta de
+  activación mínima (S/4.80) que se paga de inmediato vía `paymentCommandService`
+  (`RegisterPaymentCommand`, antes de la fecha de vencimiento ⇒ `PAID_ON_TIME`), dejando el
+  perfil elegible para solicitudes sin afectar el crédito disponible de los patrones que siguen
+  (la cuota pagada deja de contar como capital pendiente). Verificado contra Postgres real en
+  Docker: 40 clientes, 110 ventas, 70 solicitudes, 40 pagos de activación, cero `log.warn` en el
+  arranque, y los 10 clientes "al límite" confirmados en S/490.00 de capital pendiente sobre un
+  límite de S/500.00. El log de arranque imprime la tabla completa de logins agrupada por
+  tienda. Sigue siendo intencional
+  tenerlas hardcodeadas (datos de prueba, no secretos reales) pero si se quiere evitar
+  hardcodear incluso eso, habría que moverlas a variables de entorno igual que
+  `ADMIN_EMAIL`/`ADMIN_PASSWORD`.
+  **Ahora además dispara los dos jobs de Billing al final del seed** (inyecta
+  `BillingJobsCommandService`, el mismo que usa `AdminBillingJobsController`): la venta "al
+  contado grande" de los 10 clientes "al límite" se backdatea 40 días (`backdateSaleDueDate`,
+  UPDATE directo sobre `installments.due_date`, ya que el dominio no acepta una fecha de venta
+  explícita) para que caiga antes de hoy, luego `runOverdueSweep(LocalDate.now())` la marca
+  `OVERDUE` y calcula su mora, y `runAccountStatementGeneration` corre con el día forzado a 25
+  (el `cutoffDay` de todos los perfiles demo) para generar el estado de cuenta de los 40 de una
+  vez. Verificado contra Postgres real en Docker: 10 cuotas marcadas `OVERDUE` (con su
+  `late_fee`), 40/40 estados de cuenta generados, 0 saltados, 0 fallidos. Antes de este cambio
+  `late_fees`, `account_statements` y `account_statement_details` quedaban en 0 filas porque
+  esos datos solo se generan por el scheduler de Billing o a mano vía
+  `POST /api/v1/admin/billing/jobs/{overdue-sweep,account-statements}`, y el seed nunca los
+  disparaba. De paso se corrigió un bug cosmético: el log de arranque reportaba "50 client
+  logins" en vez de 40 porque contaba también las 10 líneas de encabezado "Tienda N:" que
+  agrupan el log por tienda.
 - **Proveedor Redis elegido: Upstash.** Ver "Redis" en `docs/estado-store.md`:
   `REDIS_HOST`/`REDIS_PORT`/`REDIS_PASSWORD`/`REDIS_SSL_ENABLED` con default `localhost`/`false`
   en todos los perfiles, así que la app arranca igual sin Redis real (solo no cachea). Base de
@@ -65,6 +138,38 @@ Ninguna por ahora.
 
 ## Resueltas
 
+- **`DELETE /api/v1/users/{userId}` (hard-delete real de un usuario).** Decisión de producto:
+  bloquear con 409 si tiene datos asociados, nunca eliminación en cascada. `SYSTEM_ADMIN`
+  únicamente (`@PreAuthorize("hasRole('SYSTEM_ADMIN')")`); no se puede borrar al propio sistema
+  admin ni a un usuario con tiendas asignadas (`user.getActiveStoreIds()`) o con perfiles de
+  crédito (`ExternalCreditService.hasCreditProfiles`, nueva dirección de ACL **IAM → Credit
+  Management** — se agrega `hasCreditProfilesForUser(Long userId)` a
+  `CreditManagementContextFacade`). `UserRepository.deleteById` hace el borrado físico en
+  `UserCommandServiceImpl.handle(DeleteUserCommand)` solo si ambas guardas pasan. Al crear el
+  ACL wrapper (`iam/application/internal/outboundservices/acl/ExternalCreditService`) con
+  `@Service` sin nombre, Spring Boot tiró `ConflictingBeanDefinitionException` contra el
+  `ExternalCreditService` de Billing (mismo simple class name, ambos `@Service` por defecto se
+  llaman `externalCreditService`) — ya existía el mismo choque resuelto antes para Store
+  Management (`@Service("storeManagementExternalCreditService")`); se aplicó el mismo patrón acá
+  con `@Service("iamExternalCreditService")`. Rama `feat/iam-hard-delete-user`, suite completa en
+  verde. Ver detalle en `docs/estado-iam.md`.
+
+- **`GET /api/v1/account-statements/{id}` ya no acepta cualquier usuario autenticado.** Tenía
+  `@PreAuthorize("isAuthenticated()")` sin verificar dueño del perfil a nivel de autorización —
+  cualquier STORE_ADMIN o CLIENT podía leer el estado de cuenta de cualquier otro perfil
+  adivinando el id. Nuevo bean `BillingAuthorization` (`billing/infrastructure/security/`)
+  resuelve el `creditProfileId` del estado de cuenta y delega en
+  `CreditAuthorization.canAccessProfile`. Rama `fix/account-statement-authorization`, 203/203
+  tests en verde. Ver detalle en `docs/estado-billing.md`.
+
+- **Seed de datos de demo en Docker local.** `DemoDataApplicationReadyEventHandler`
+  (`shared/application/internal/eventhandlers`), activado solo con `DEMO_SEED_ENABLED=true` en
+  `docker-compose.yml` (nunca en Render). En cada arranque borra todos los datos de negocio
+  salvo el admin del sistema y siembra una tienda demo + su admin + un cliente con perfil de
+  crédito activo + 2 productos. Ver tabla de credenciales en `docs/estado-store.md`.
+- **Perfil de crédito del cliente ahora incluye su nombre y email.** `CreditProfileResource`
+  agrega `clientFullName`/`clientEmail`, resueltos vía el ACL hacia IAM
+  (`ExternalIamService.fetchUserFullNameById`/`fetchUserEmailById`). Ver `docs/estado-credit.md`.
 - **Migraciones V1–V5 probadas contra PostgreSQL real.** Vía `docker compose up --build`
   (`docker-compose.yml`): Flyway aplicó las 5 migraciones contra el contenedor `postgres:16-alpine`
   sin errores, Hibernate validó el esquema (`ddl-auto=validate`) y la app arrancó con
@@ -149,9 +254,46 @@ Ninguna por ahora.
   migración V2 (`FK_PRODUCTS_STORE`, `FK_USER_STORES_STORE`) los rechazaba — se corrigió
   persistiendo una `Store` real primero y usando su id generado.
 
+- **`sign-in` y `GET /users/me` ya devuelven el nombre de tienda, no solo el id.** Pedido del
+  equipo de frontend (un `STORE_ADMIN` no podía mostrar el nombre de su tienda en el selector del
+  topbar, solo veía `Tienda #7`). `AuthenticatedUserResource`/`UserResource` cambian
+  `storeIds: [Long]` → `stores: [{ id, tradeName }]`; el `tradeName` se resuelve cruzando a Store
+  Management con `ExternalStoreService` (ACL de IAM que ya existía para US-13, se le agregó
+  `fetchStoreTradeNameById`) → `StoreManagementContextFacade.fetchStoreTradeNameById` (nuevo en
+  el facade). Afecta también `GET /users`, `GET /users/{id}` y las respuestas de `POST /users`,
+  `PUT /users/{id}`, `PATCH /users/{id}/status`, `POST`/`DELETE /users/{id}/stores[/{storeId}]`,
+  que comparten `UserResource`. 212/212 tests en verde. Rama
+  `feature/store-trade-name-in-user-stores`, mergeada (`--no-ff`) a `develop`. Desbloquea el
+  pendiente #9 del lado del frontend (guardar el nombre en `auth.store.ts` y pintarlo en el
+  topbar).
+
+- **`CreditProfileResource` ya devuelve `storeName` junto a `storeId`.** Pedido de la app móvil
+  del cliente (`CLIENT`): mostraba literalmente "Tienda 117" en "Mi cuenta" y en pago, sin forma
+  de saber el nombre comercial. Se agregó `storeName` al resource/assembler (no se tocó
+  `clientFullName`/`clientEmail`, que ya venían bien) y se resuelve con el mismo patrón: Credit
+  Management ya tenía su propio `ExternalStoreService` (bean `creditManagementExternalStoreService`,
+  homónimo del de IAM) para validar tienda/moneda, se le agregó `fetchStoreTradeNameById` →
+  `StoreManagementContextFacade.fetchStoreTradeNameById` (mismo método del facade que ya se
+  agregó para IAM arriba). Afecta `GET /credit-profiles/me`, `GET /credit-profiles/{id}`,
+  `PUT /credit-profiles/{id}`, `PATCH /credit-profiles/{id}/status`,
+  `GET /stores/{storeId}/credit-profiles` y `POST /stores/{storeId}/credit-profiles`, que
+  comparten `CreditProfileResourceFromEntityAssembler`. Sin tests previos de estos dos
+  controllers (`CreditProfilesController`/`StoreCreditProfilesController`) que rompiera; suite
+  completa 212/212 en verde. Rama `feature/credit-profile-store-trade-name`, mergeada
+  (`--no-ff`) a `develop`. Desbloquea el pendiente #5 del lado de la app móvil.
+
 ## Siguiente
 
 Los 5 bounded contexts del enunciado están construidos, y la infraestructura de deploy
 (`Dockerfile`, `docker-compose.yml`, CI) también. Supabase y Upstash ya están creados. Falta
 solo lo externo a cargo del equipo (ver "Deploy a prod" arriba): crear el Web Service en Render
 con las env vars y agregar el Deploy Hook como secret en GitHub.
+
+**Release en curso (esta rama):** `master` todavía no tenía nada de lo construido desde
+`v1.0.0` (seed de demo completo, fix de autorización de estados de cuenta, jobs de Billing
+disparados por el seed, hard-delete de usuario, `storeName`/`tradeName` expuestos a los dos
+frontends). Este release los trae todos de una vez. Como parte del mismo release se activa
+manualmente `DEMO_SEED_ENABLED=true` en Render **una sola vez** para sembrar los datos de demo
+en Supabase (equipo confirmó que Supabase no tenía datos reales que proteger), y se desactiva
+de nuevo inmediatamente después de confirmar en los logs de Render que corrió — dejarla
+encendida borraría todo en cada restart/cold-start futuro.

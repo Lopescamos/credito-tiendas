@@ -86,6 +86,13 @@ estados localmente, así no hace falta consultar a Billing (evita el ciclo Credi
   `POST /api/v1/purchase-requests/{id}/approval|rejection` (US-12). Aprobar crea la venta y
   responde la solicitud en una sola transacción.
 
+`CreditProfileResource` incluye además `clientFullName`/`clientEmail` del dueño del perfil,
+resueltos vía ACL hacia IAM (`fetchUserFullNameById`/`fetchUserEmailById` en
+`ExternalIamService`), y `storeName` resuelto vía ACL hacia Store Management
+(`fetchStoreTradeNameById` en `ExternalStoreService`), para que el frontend no tenga que
+pedirlos aparte. Pedido por la app móvil del cliente, que solo mostraba el `storeId` numérico
+("Tienda 117") en vez del nombre comercial.
+
 ## Aislamiento multi-tenant
 El bean `creditAuthorization` (`canManageStore`, `canManageProfile`, `ownsProfile`,
 `canAccessProfile/Sale/Request`) responde 403, nunca 404, ante recursos de otra tienda o de otro
@@ -133,3 +140,20 @@ Con curl punta a punta: plan 346.75/346.75/346.77; editar el perfil no cambia la
 y plazo → 422; acceso de otra tienda → 403. Elegibilidad 422 → tras marcar una venta
 `PAID_ON_TIME` (simulando Billing) → solicitud, aprobación (venta enlazada) y rechazo con
 motivo.
+
+## Datos de demo
+`DemoDataApplicationReadyEventHandler` (fuera de este BC, en `shared/`) siembra, por cada uno
+de los 40 clientes demo (4 por tienda), un `CreditProfile` (límite S/500, TEA 45%, mora 60%) en
+la tienda que le toca y después registra al menos 3 operaciones de crédito reales, cicladas en
+4 patrones: uso bajo (venta al contado + solicitud pendiente + solicitud aprobada), uso medio
+(venta en 3 cuotas + solicitud pendiente + solicitud rechazada), mezcla de solicitudes
+(aprobada + rechazada + venta directa) y al límite de crédito (dos ventas que suman ~S/490 de
+S/500 + una solicitud pendiente pequeña; 10 de los 40 clientes caen en este patrón). Cada
+llamada a `creditSaleCommandService`/`creditPurchaseRequestCommandService` revisa su `Result` y
+loguea `log.warn` si el dominio la rechaza, para no repetir el bug donde una venta que excedía
+el límite se perdía en silencio. Antes de aplicar los patrones, cada perfil recibe además una
+venta de activación mínima pagada el mismo día (`paymentCommandService`), porque
+`PurchaseRequestEligibilityPolicy` exige al menos una venta `PAID_ON_TIME` para poder crear una
+`CreditPurchaseRequest` remota — sin ella toda solicitud del seed fallaba en silencio. Sirve
+para ver el crédito disponible, las cuotas y las solicitudes en todos sus estados sin tener que
+crear nada a mano. Ver `docs/pendientes.md`.
