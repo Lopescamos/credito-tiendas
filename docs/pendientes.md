@@ -288,3 +288,12 @@ Los 5 bounded contexts del enunciado están construidos, y la infraestructura de
 (`Dockerfile`, `docker-compose.yml`, CI) también. Supabase y Upstash ya están creados. Falta
 solo lo externo a cargo del equipo (ver "Deploy a prod" arriba): crear el Web Service en Render
 con las env vars y agregar el Deploy Hook como secret en GitHub.
+
+**Release en curso (esta rama):** `master` todavía no tenía nada de lo construido desde
+`v1.0.0` (seed de demo completo, fix de autorización de estados de cuenta, jobs de Billing
+disparados por el seed, hard-delete de usuario, `storeName`/`tradeName` expuestos a los dos
+frontends). Este release los trae todos de una vez. Como parte del mismo release se activa
+manualmente `DEMO_SEED_ENABLED=true` en Render **una sola vez** para sembrar los datos de demo
+en Supabase (equipo confirmó que Supabase no tenía datos reales que proteger), y se desactiva
+de nuevo inmediatamente después de confirmar en los logs de Render que corrió — dejarla
+encendida borraría todo en cada restart/cold-start futuro.

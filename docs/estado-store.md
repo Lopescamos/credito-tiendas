@@ -90,18 +90,17 @@ faltantes.
 
 ### Datos de demo en Docker local
 `DemoDataApplicationReadyEventHandler` (`shared/application/internal/eventhandlers`), activo
-solo con `DEMO_SEED_ENABLED=true` (puesto en `docker-compose.yml`, nunca en Render). En cada
-arranque borra todos los datos de negocio existentes —stores, products, users salvo el system
-admin, credit profiles, sales, billing, audit— y siembra:
-
-| Rol          | Email                            | Password   |
-|--------------|-----------------------------------|------------|
-| STORE_ADMIN  | `admin.demo@creditotiendas.pe`    | `Demo1234` |
-| CLIENT       | `cliente.demo@creditotiendas.pe`  | `Demo1234` |
-
-más la tienda "Bodega Demo" (RUC `20999999999`), un perfil de crédito activo del cliente en esa
-tienda y 2 productos. Corre después de los seeders de roles/monedas (`@Order(1)`, `@Order(2)`,
-`@Order(3)`).
+solo con `DEMO_SEED_ENABLED=true` (puesto en `docker-compose.yml`, nunca en Render salvo una
+siembra manual puntual contra Supabase — ver `docs/pendientes.md`). En cada arranque borra
+todos los datos de negocio existentes —stores, products, users salvo el system admin, credit
+profiles, sales, billing, audit— y siembra **10 tiendas, 4 store admins** (2-3 tiendas cada
+uno) **y 40 clientes** (4 por tienda, todos con password `Demo1234`), con productos variados y
+al menos 3 operaciones de crédito reales por cliente en 4 patrones de uso distintos (incluyendo
+clientes al límite de su crédito y en mora), más los jobs de Billing disparados al final para
+que `late_fees`/`account_statements` tampoco queden vacíos. Corre después de los seeders de
+roles/monedas (`@Order(1)`, `@Order(2)`, `@Order(3)`). Detalle completo de los patrones de uso
+en `docs/estado-credit.md` → "Datos de demo", y de los jobs de Billing en
+`docs/estado-billing.md` → "Consumido por el seed de demo".
 
 ## ACL para otros BCs
 `StoreManagementContextFacade` → `existsStoreById`, `isStoreActive`, `existsCurrencyById`,
