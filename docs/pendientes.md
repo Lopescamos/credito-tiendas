@@ -279,8 +279,8 @@ Ninguna por ahora.
   `GET /stores/{storeId}/credit-profiles` y `POST /stores/{storeId}/credit-profiles`, que
   comparten `CreditProfileResourceFromEntityAssembler`. Sin tests previos de estos dos
   controllers (`CreditProfilesController`/`StoreCreditProfilesController`) que rompiera; suite
-  completa 212/212 en verde. Rama `feature/credit-profile-store-trade-name`, sin mergear
-  todavía. Desbloquea el pendiente #5 del lado de la app móvil.
+  completa 212/212 en verde. Rama `feature/credit-profile-store-trade-name`, mergeada
+  (`--no-ff`) a `develop`. Desbloquea el pendiente #5 del lado de la app móvil.
 
 ## Siguiente
 
