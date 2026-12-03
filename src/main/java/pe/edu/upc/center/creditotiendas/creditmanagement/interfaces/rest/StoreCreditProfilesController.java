@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import pe.edu.upc.center.creditotiendas.creditmanagement.application.commandservices.CreditProfileCommandService;
 import pe.edu.upc.center.creditotiendas.creditmanagement.application.internal.outboundservices.acl.ExternalIamService;
+import pe.edu.upc.center.creditotiendas.creditmanagement.application.internal.outboundservices.acl.ExternalStoreService;
 import pe.edu.upc.center.creditotiendas.creditmanagement.application.queryservices.CreditProfileQueryService;
 import pe.edu.upc.center.creditotiendas.creditmanagement.domain.model.aggregates.CreditProfile;
 import pe.edu.upc.center.creditotiendas.creditmanagement.domain.model.queries.GetAvailableCreditByCreditProfileIdQuery;
@@ -39,13 +40,16 @@ public class StoreCreditProfilesController {
     private final CreditProfileCommandService creditProfileCommandService;
     private final CreditProfileQueryService creditProfileQueryService;
     private final ExternalIamService externalIamService;
+    private final ExternalStoreService externalStoreService;
 
     public StoreCreditProfilesController(CreditProfileCommandService creditProfileCommandService,
                                          CreditProfileQueryService creditProfileQueryService,
-                                         ExternalIamService externalIamService) {
+                                         ExternalIamService externalIamService,
+                                         ExternalStoreService externalStoreService) {
         this.creditProfileCommandService = creditProfileCommandService;
         this.creditProfileQueryService = creditProfileQueryService;
         this.externalIamService = externalIamService;
+        this.externalStoreService = externalStoreService;
     }
 
     @PostMapping
@@ -73,6 +77,7 @@ public class StoreCreditProfilesController {
                 .orElse(BigDecimal.ZERO);
         var clientFullName = externalIamService.fetchUserFullNameById(profile.getUserId());
         var clientEmail = externalIamService.fetchUserEmailById(profile.getUserId());
-        return CreditProfileResourceFromEntityAssembler.toResourceFromEntity(profile, available, clientFullName, clientEmail);
+        var storeName = externalStoreService.fetchStoreTradeNameById(profile.getStoreId());
+        return CreditProfileResourceFromEntityAssembler.toResourceFromEntity(profile, available, clientFullName, clientEmail, storeName);
     }
 }

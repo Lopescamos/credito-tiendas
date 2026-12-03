@@ -32,6 +32,10 @@ public class ExternalStoreService {
         return storeManagementContextFacade.existsCurrencyById(currencyId);
     }
 
+    public String fetchStoreTradeNameById(Long storeId) {
+        return storeManagementContextFacade.fetchStoreTradeNameById(storeId);
+    }
+
     /**
      * @return the credit price, or empty if the product cannot be sold now in that store
      */

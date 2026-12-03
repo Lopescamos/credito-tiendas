@@ -267,6 +267,21 @@ Ninguna por ahora.
   pendiente #9 del lado del frontend (guardar el nombre en `auth.store.ts` y pintarlo en el
   topbar).
 
+- **`CreditProfileResource` ya devuelve `storeName` junto a `storeId`.** Pedido de la app móvil
+  del cliente (`CLIENT`): mostraba literalmente "Tienda 117" en "Mi cuenta" y en pago, sin forma
+  de saber el nombre comercial. Se agregó `storeName` al resource/assembler (no se tocó
+  `clientFullName`/`clientEmail`, que ya venían bien) y se resuelve con el mismo patrón: Credit
+  Management ya tenía su propio `ExternalStoreService` (bean `creditManagementExternalStoreService`,
+  homónimo del de IAM) para validar tienda/moneda, se le agregó `fetchStoreTradeNameById` →
+  `StoreManagementContextFacade.fetchStoreTradeNameById` (mismo método del facade que ya se
+  agregó para IAM arriba). Afecta `GET /credit-profiles/me`, `GET /credit-profiles/{id}`,
+  `PUT /credit-profiles/{id}`, `PATCH /credit-profiles/{id}/status`,
+  `GET /stores/{storeId}/credit-profiles` y `POST /stores/{storeId}/credit-profiles`, que
+  comparten `CreditProfileResourceFromEntityAssembler`. Sin tests previos de estos dos
+  controllers (`CreditProfilesController`/`StoreCreditProfilesController`) que rompiera; suite
+  completa 212/212 en verde. Rama `feature/credit-profile-store-trade-name`, sin mergear
+  todavía. Desbloquea el pendiente #5 del lado de la app móvil.
+
 ## Siguiente
 
 Los 5 bounded contexts del enunciado están construidos, y la infraestructura de deploy
